@@ -630,12 +630,303 @@ this sandbox denies loopback bind&quot;.</p>
 Claude Code loads project settings relative to the subprocess cwd — the same
 walk-up that finds <code>.claude/agents</code>.</p>
 <p>What travels is an <strong>allow-list of named <code>sandbox.network</code> keys</strong> — never a
-copy of the <code>sandbox</code> block, and never <code>permissions</code> (whose allow-list carries
-<code>Edit</code>/<code>Write</code>). In particular <code>sandbox.excludedCommands</code>, covered just below
-for your <strong>gates</strong>, makes a command bypass the sandbox <em>entirely</em>: carrying it
-into the reviewer's cwd would let the reviewer run your test runner
-unconfined, so it is never seeded however you configure it. Widening the seed
-means adding a key to that list, deliberately.</p>
+copy of the <code>sandbox</code> block, and never your project's <code>permissions</code> (whose
+allow-list carries <code>Edit</code>/<code>Write</code>). In particular <code>sandbox.excludedCommands</code>,
+covered just below for your <strong>gates</strong>, makes a command bypass the sandbox
+<em>entirely</em>: carrying it into the reviewer's cwd would let the reviewer run
+your test runner unconfined, so it is never seeded however you configure it.
+Widening the seed means adding a key to that list, deliberately.</p>
+<p>Beside whatever is granted, the seeded file also carries the harness's own
+credential deny (<a href="#the-seeded-policy-denies-credential-reads">below</a>). Its
+<code>Read(...)</code> rules are the only <code>permissions</code> the seed writes, and they only
+take away.</p>
+<h4 id="the-seeded-policy-denies-credential-reads">The seeded policy denies credential reads</h4>
+<p>The reviewer's red→green re-run executes the bundle's patch and tests <strong>on
+this host</strong>. The vendor sandbox confines what those tests may <em>write</em> and
+which hosts they may reach — not what they may <em>read</em>. On its own, a test
+could read your <code>gh</code> token, your SSH keys or the CLI's own login and send it
+to any host in <code>allowedDomains</code>. So <strong>every</strong> sandbox policy the harness
+seeds into a leaf's temp cwd — the Check seed above and the plan reviewer's
+— also carries a credential deny (issue #935):</p>
+<ul>
+<li><strong>credential reads denied</strong>: every location below, in
+<code>sandbox.filesystem.denyRead</code> <em>and</em> as a <code>Read(...)</code> permission deny (the
+model's own Read tool runs outside the sandbox and answers to the
+permission rules instead), absolute, in both the given and the
+symlink-resolved spelling. A denied file reads <code>Permission denied</code>; a
+denied directory reads as empty. A location that does not exist yet is
+listed too: the Read tool is refused it once it exists, and the sandbox,
+which places its denies as each command starts, denies it to every
+command started after that (a path written as a pattern, below, has a
+gap here). An entry of a denied directory that is itself
+a symlink out of it (a key linked into <code>~/.ssh</code> from a secrets store, a
+<code>~/.claude/projects</code> moved to another disk) is denied where it points as
+well; that is one level deep, and a link further down is not followed.
+The exception is a link to <code>/</code> or to a directory that holds your home
+(<code>~/.ssh/r</code> → <code>/</code>, <code>~/.ssh/h</code> → <code>~</code>): denied where it points, it would
+take every file there from the leaf, its toolchain and the target
+included. The harness leaves such a link out and says so on stderr; the
+locations below that it leads to stay denied under their own names. A
+glob character in a path (<code>*</code>, <code>?</code>, <code>[</code>, <code>]</code>, <code>{</code>, <code>}</code>, <code>\</code>) is written
+as <code>?</code> (one character, any), so the rule still matches the path: a home
+named <code>home[1]</code> is written <code>home?1?</code>, where <code>[1]</code> would match only
+<code>home1</code>. Every other character is written as it is
+(<code>/home/jdoe@corp.example</code> stays as it is), so the sandbox reads the path
+as a plain path, not a pattern; it handles a pattern its own way,
+skipping a link that does not resolve and denying a matched directory
+only where it finds files in it. A name read off the disk (an entry of
+the config dir below) is written stricter: each character other than a
+letter, a digit, <code>.</code>, <code>_</code> and <code>-</code> as <code>?</code>, and a character above U+FFFF
+(an emoji, say) as <code>??</code>, because Claude Code counts it as two UTF-16
+units and its <code>?</code> matches one. The Read tool is also denied
+<code>/proc</code> (another process's environment). The harness writes that rule
+for the Read tool only, but Claude Code merges <code>Read(...)</code> deny rules
+into the sandbox's own read deny, so sandboxed commands may be denied
+<code>/proc</code> as well, and a tool that finds itself through <code>/proc/self/exe</code>
+could then fail in the re-run. Claude Code's own config dir is the one
+location denied differently to the two (below);</li>
+<li><strong>credential variables unset</strong> for every sandboxed command
+(<code>sandbox.credentials.envVars</code>, <code>mode: &quot;deny&quot;</code>).</li>
+</ul>
+<p>Nothing is <em>masked</em> (shown to the command as a stand-in value and swapped
+back in on the way out): a masked token still leaves with the leaf's
+traffic, which is the thing this exists to stop.</p>
+<p><strong>Where it holds.</strong> The deny rides in every seeded file; it does not change
+<em>when</em> a file is seeded:</p>
+<table>
+<thead>
+<tr>
+<th>Leaf</th>
+<th>Seeded file</th>
+<th>The deny</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>plan reviewer (claude)</td>
+<td>always, sandbox on, <code>--setting-sources project</code></td>
+<td>enforced</td>
+</tr>
+<tr>
+<td>claude Check leaf with <code>unsandboxed_commands</code></td>
+<td>yes, sandbox on, <code>--setting-sources project</code></td>
+<td>enforced</td>
+</tr>
+<tr>
+<td>claude Check leaf with only a network grant (<code>allowLocalBinding</code>, <code>allowedDomains</code>)</td>
+<td>yes, <code>enabled</code> left to your own settings</td>
+<td>the <code>Read(...)</code> rules bind the Read tool; the <code>sandbox</code> blocks bind only when your own settings turn the sandbox on</td>
+</tr>
+<tr>
+<td>Check leaf with nothing granted</td>
+<td>none</td>
+<td>none: the leaf runs under your ambient settings</td>
+</tr>
+</tbody>
+</table>
+<p>Seeding every claude Check leaf with the sandbox on and confined to the
+seed is tracked in #936. A codex leaf reads none of this file
+(<a href="#the-codex-leaf-reaches-docker-a-different-way">the two grants</a>). The plan
+reviewer runs no bundle code, so there the deny is defence in depth.</p>
+<p><strong>The locations denied.</strong> A named minimum, not the whole rule: a credential
+location missing here is a gap in &quot;the re-run holds none of your
+credentials&quot;, and the fix is to add it. A <code>$VAR</code> entry counts only when the
+variable is set and non-empty. Its value is denied as written and, when it
+holds a <code>~</code> or a <code>$VARIABLE</code> (a systemd <code>Environment=</code> line or a
+<code>docker --env-file</code> leaves them in), also with those expanded:
+<code>AWS_SHARED_CREDENTIALS_FILE='~/work/creds'</code> is <code>~/work/creds</code> to the AWS
+tools, which expand it. <code>~</code> is your <code>$HOME</code> <strong>and</strong> your home as the
+system records it (the password database, which is what OpenSSH reads):
+both are denied when they differ, and an empty or relative <code>$HOME</code> counts as
+none. When no home can be found at all, only the locations a variable names
+and the <code>/run</code> ones are denied, and the harness says so on stderr.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Locations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code</td>
+<td><code>~/.claude.json</code>; <code>~/.claude</code> and <code>$CLAUDE_CONFIG_DIR</code> in their own way (below)</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td><code>~/.codex</code>, <code>$CODEX_HOME</code></td>
+</tr>
+<tr>
+<td>Gemini</td>
+<td><code>~/.gemini</code></td>
+</tr>
+<tr>
+<td>GitHub CLI</td>
+<td><code>~/.config/gh</code>, <code>$GH_CONFIG_DIR</code>, <code>$XDG_CONFIG_HOME/gh</code></td>
+</tr>
+<tr>
+<td>GitLab CLI</td>
+<td><code>~/.config/glab-cli</code>, <code>$GLAB_CONFIG_DIR</code>, <code>$XDG_CONFIG_HOME/glab-cli</code></td>
+</tr>
+<tr>
+<td>SSH</td>
+<td><code>~/.ssh</code></td>
+</tr>
+<tr>
+<td>git credential store</td>
+<td><code>~/.git-credentials</code>, <code>~/.config/git/credentials</code>, <code>$XDG_CONFIG_HOME/git/credentials</code></td>
+</tr>
+<tr>
+<td>netrc</td>
+<td><code>~/.netrc</code>, <code>$NETRC</code></td>
+</tr>
+<tr>
+<td>AWS</td>
+<td><code>~/.aws</code>, <code>$AWS_SHARED_CREDENTIALS_FILE</code>, <code>$AWS_CONFIG_FILE</code>, <code>$AWS_WEB_IDENTITY_TOKEN_FILE</code>, <code>$AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE</code></td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td><code>~/.kube</code>, each path in <code>$KUBECONFIG</code></td>
+</tr>
+<tr>
+<td>Docker</td>
+<td><code>~/.docker/config.json</code>, <code>$DOCKER_CONFIG/config.json</code>, <code>~/.dockercfg</code></td>
+</tr>
+<tr>
+<td>Podman, Buildah, Skopeo (registry logins)</td>
+<td><code>$REGISTRY_AUTH_FILE</code>, <code>$XDG_RUNTIME_DIR/containers/auth.json</code>, <code>/run/user/&lt;uid&gt;/containers/auth.json</code>, <code>/run/containers/&lt;uid&gt;/auth.json</code>, <code>~/.config/containers/auth.json</code>, <code>$XDG_CONFIG_HOME/containers/auth.json</code></td>
+</tr>
+<tr>
+<td>npm</td>
+<td><code>~/.npmrc</code>, <code>$NPM_CONFIG_USERCONFIG</code></td>
+</tr>
+<tr>
+<td>Cargo</td>
+<td><code>~/.cargo/credentials.toml</code>, <code>~/.cargo/credentials</code>, <code>$CARGO_HOME/credentials.toml</code>, <code>$CARGO_HOME/credentials</code></td>
+</tr>
+<tr>
+<td>PyPI</td>
+<td><code>~/.pypirc</code></td>
+</tr>
+<tr>
+<td>RubyGems</td>
+<td><code>~/.gem/credentials</code>, <code>~/.local/share/gem/credentials</code>, <code>$XDG_DATA_HOME/gem/credentials</code></td>
+</tr>
+<tr>
+<td>Hugging Face</td>
+<td><code>~/.cache/huggingface/stored_tokens</code>, <code>$HF_HOME/stored_tokens</code>, <code>$XDG_CACHE_HOME/huggingface/stored_tokens</code> (not the <code>token</code> file beside it — below)</td>
+</tr>
+<tr>
+<td>Terraform</td>
+<td><code>~/.terraform.d/credentials.tfrc.json</code>, <code>~/.terraformrc</code>, <code>$TF_CLI_CONFIG_FILE</code></td>
+</tr>
+<tr>
+<td>gcloud</td>
+<td><code>~/.config/gcloud</code>, <code>$XDG_CONFIG_HOME/gcloud</code>, <code>$CLOUDSDK_CONFIG</code>, <code>$GOOGLE_APPLICATION_CREDENTIALS</code></td>
+</tr>
+<tr>
+<td>Azure</td>
+<td><code>~/.azure</code>, <code>$AZURE_CONFIG_DIR</code>, <code>$AZURE_CLIENT_CERTIFICATE_PATH</code>, <code>$AZURE_FEDERATED_TOKEN_FILE</code></td>
+</tr>
+</tbody>
+</table>
+<p>The two <code>/run/...</code> paths are denied whether or not <code>$XDG_RUNTIME_DIR</code> is set:
+a flow started from cron, a systemd service or a plain ssh session may not
+have it, while a desktop <code>podman login</code> still wrote to <code>/run/user/&lt;uid&gt;</code>.</p>
+<p><strong>The Claude Code config dir</strong> (<code>~/.claude</code>, <code>$CLAUDE_CONFIG_DIR</code>) is
+denied two ways. To the leaf's commands it is denied whole: the re-run sees
+an empty directory. To the model's Read tool it is denied entry by entry —
+every entry except <code>projects</code> (those present when the policy is written,
+plus the CLI's own by name: <code>.credentials.json</code>, <code>settings.json</code>,
+<code>settings.local.json</code>, <code>history.jsonl</code>, <code>daemon.json</code>, <code>file-history</code>,
+<code>paste-cache</code>, <code>session-env</code>, <code>shell-snapshots</code>, <code>sessions</code>, <code>todos</code>,
+<code>plans</code>, <code>ide</code>, <code>debug</code>, <code>backups</code>, <code>jobs</code>, <code>daemon</code>); under <code>projects</code>,
+every folder present when the policy is written, by name, and in any folder
+every session transcript (<code>projects/*/*.jsonl</code>), the sub-agent transcripts
+and the project's <code>memory</code>. A <code>projects</code> that is a symlink is denied the
+same way where it points; one that exists but cannot be listed is denied
+whole. The reason: when a tool output is too large,
+Claude Code saves it under <code>projects/&lt;project&gt;/&lt;session&gt;/tool-results/</code> and
+the model opens it with Read. A deny of the whole directory refused the leaf
+its own saved outputs. Claude Code names a session's folder after its
+working directory, and each leaf runs in a fresh temporary one, so the
+leaf's own folder does not exist yet when the policy is written, and every
+folder that does is another session's. What stays readable to the Read tool
+(never to the leaf's commands) is the saved outputs in a folder made after
+the policy was written: the leaf's own, and those of another session started
+in a new directory while the leaf runs. The policy carries one rule per
+folder: on a host with 900 past sessions, about 900 rules. If you set
+<code>CLAUDE_CODE_PROJECT_DIR_NAME</code> (Claude Code reads it beside
+<code>$CLAUDE_CONFIG_DIR</code>), every session shares that one folder; once it exists
+it is denied, and the leaf cannot open its own saved outputs. The leaf's
+commands cannot read its saved outputs either, so a <code>grep</code> over one fails;
+the model reads it with Read.</p>
+<p>A config dir inside another (a <code>$CLAUDE_CONFIG_DIR</code> of
+<code>~/.claude/profiles/work</code>, say) keeps its own rules: no Read rule written
+for the outer dir reaches the inner one's <code>projects</code>, as Claude Code
+matches a rule. Claude Code checks a path under more than one spelling,
+reads a <code>?</code> as any one character, ignores case, and also applies each rule
+with the plain part of its path resolved through symlinks. So the outer
+dir's entry that holds the inner one (<code>profiles</code>) is denied entry by entry
+in turn, and so is any entry whose rule would match the inner one: a
+sibling <code>prod@us</code> (written <code>prod?us</code>) or <code>PROD-US</code> beside an active
+<code>prod-us</code>, or <code>profiles</code> by way of a symlinked <code>$HOME</code> when
+<code>$CLAUDE_CONFIG_DIR</code> gives the real path. The other profiles stay denied.
+An entry made in such a directory during the run is not denied to the Read
+tool. One that cannot be opened up this way (it cannot be listed, is a
+file, or does not exist yet) is denied whole, the inner dir's saved outputs
+with it. A symlink met on the way that leads back to a config dir
+(<code>~/.claude/alias</code> → <code>~/.claude</code>), to a directory already being opened up
+or to one above it (<code>~/.claude/r</code> → <code>/</code>), or to a directory that holds your
+home, gets no rule of its own: what it leads to is denied under its own
+name, and the Read tool checks a path in its resolved spelling too.
+Followed instead, a link back would be walked again on every visit, and
+the policy would never be written; and a rule for a link to <code>/</code> or to your
+home would refuse the leaf every file there, because Claude Code also
+applies a rule to the path it resolves to.</p>
+<p><strong>Known gaps.</strong> <code>~/.gitconfig</code> is deliberately <strong>not</strong> listed: git treats an
+existing but unreadable global config as a fatal error, which would break
+the re-run's own <code>git stash</code>. Keep tokens in a credential store listed
+above, not in <code>.gitconfig</code>. The same goes for Maven (<code>~/.m2/settings.xml</code>,
+<code>settings-security.xml</code>), Gradle (<code>gradle.properties</code> in <code>~/.gradle</code> or
+<code>$GRADLE_USER_HOME</code>) and Composer (<code>auth.json</code> in <code>~/.config/composer</code>,
+<code>~/.composer</code>, <code>$COMPOSER_HOME</code> or <code>$XDG_CONFIG_HOME/composer</code>): each tool
+reads its file every time it starts and stops when it cannot, so denying it
+would break every re-run that builds with that tool. Likewise Hugging Face's
+<code>token</code> file (<code>~/.cache/huggingface/token</code>, <code>$HF_HOME/token</code>,
+<code>$HF_TOKEN_PATH</code>) and Vault's <code>~/.vault-token</code>: with <code>HF_TOKEN</code> and
+<code>VAULT_TOKEN</code> unset for the leaf's commands (below), each tool reads its
+file on every call, and an unreadable one is an error to it, not a missing
+token. <strong>A token kept in one of these files stays readable to the re-run.</strong>
+On a host that runs Check leaves, keep such tokens out of them (Composer,
+for instance, reads <code>COMPOSER_AUTH</code>, which is unset for the leaf's
+commands).</p>
+<p>A home, or a path a variable names, that holds one of <code>*</code>, <code>?</code>, <code>[</code>, <code>]</code>,
+<code>{</code>, <code>}</code> or <code>\</code> is written as a pattern (above), and the sandbox denies a
+pattern only as far as it matches when each command starts. It hides a
+matched directory whole only when a file sits directly in it, otherwise
+denies the files it finds one by one, and skips a link that does not
+resolve. So under such a path, a credential file that appears while a
+command runs is not denied to that command, and the names inside a denied
+directory can stay visible to it. The Read tool's rules match the pattern
+whenever they are checked, so the Read tool is not affected. A home or
+variable path without those characters is denied as a plain path, with no
+such gap.</p>
+<p><strong>The variables unset</strong> (a named minimum too): <code>ANTHROPIC_API_KEY</code>,
+<code>ANTHROPIC_AUTH_TOKEN</code>, <code>CLAUDE_CODE_OAUTH_TOKEN</code>, <code>OPENAI_API_KEY</code>,
+<code>GEMINI_API_KEY</code>, <code>GOOGLE_API_KEY</code>, <code>AWS_ACCESS_KEY_ID</code>,
+<code>AWS_SECRET_ACCESS_KEY</code>, <code>AWS_SESSION_TOKEN</code>,
+<code>AWS_CONTAINER_AUTHORIZATION_TOKEN</code>, <code>NPM_TOKEN</code>, <code>CARGO_REGISTRY_TOKEN</code>,
+<code>DOCKER_AUTH_CONFIG</code>, <code>SSH_AUTH_SOCK</code>, <code>GH_TOKEN</code>, <code>GITHUB_TOKEN</code>,
+<code>GH_ENTERPRISE_TOKEN</code>, <code>GITHUB_ENTERPRISE_TOKEN</code>,
+<code>ACTIONS_ID_TOKEN_REQUEST_TOKEN</code>, <code>ACTIONS_RUNTIME_TOKEN</code>, <code>GITLAB_TOKEN</code>,
+<code>GITLAB_ACCESS_TOKEN</code>, <code>GL_TOKEN</code>, <code>CI_JOB_TOKEN</code>, <code>TWINE_PASSWORD</code>,
+<code>GEM_HOST_API_KEY</code>, <code>COMPOSER_AUTH</code>, <code>HF_TOKEN</code>, <code>HUGGING_FACE_HUB_TOKEN</code>,
+<code>VAULT_TOKEN</code>, <code>AZURE_CLIENT_SECRET</code>, <code>AZURE_CLIENT_CERTIFICATE_PASSWORD</code>,
+<code>AZURE_PASSWORD</code>. The leaf <em>process</em> keeps them — its own auth is read
+there — so this moves nobody's auth; only the commands it runs lose them. A
+variable known only by a pattern (<code>CARGO_REGISTRIES_&lt;NAME&gt;_TOKEN</code>,
+<code>TF_TOKEN_&lt;host&gt;</code>) cannot be listed this way and stays set.</p>
 <h4 id="letting-the-reviewer-settle-prior-art-mechanically-opt-in">Letting the reviewer settle prior art mechanically (opt-in)</h4>
 <p>The reviewer's prior-art check (<code>T4</code> contribution / <code>T5</code> judgment) spans
 merged history <em>and</em> the <strong>closed/rejected-PR corpus</strong>. Merged history is
@@ -653,6 +944,16 @@ that could be mechanical (issue #277).</p>
 <p>An <strong>empty list seeds nothing</strong> — that is what &quot;off&quot; means here — so this is
 an explicit choice, not a default. Scoped to the hosts you name;
 <code>deniedDomains</code> is carried too.</p>
+<p><strong><code>gh</code> does not authenticate inside a claude leaf's sandbox when the
+harness seeds its policy.</strong> Its credential — <code>~/.config/gh</code>,
+<code>$GH_CONFIG_DIR</code>, <code>GH_TOKEN</code> / <code>GITHUB_TOKEN</code> — is denied to every
+sandboxed command by design
+(<a href="#the-seeded-policy-denies-credential-reads">above</a>): the same leaf re-runs
+untrusted tests, and a token they could read they could send to any allowed
+host. So with the sandbox on, <code>gh pr list --state closed</code> fails there even
+with <code>github.com</code> granted, and for a claude reviewer the closed-PR half of
+the prior-art check stays NEEDS-HUMAN. Having the driver fetch that corpus
+outside the sandbox is tracked in #913.</p>
 <p>Domain scoping is <strong>claude</strong> only. A <code>codex</code> leaf has no <code>allowedDomains</code>
 equivalent — its <code>--sandbox workspace-write</code> denies the network wholesale — so
 it takes the all-or-nothing <code>network_access</code> grant described under
@@ -787,6 +1088,8 @@ Read them together:</p>
 <th></th>
 <th>what escapes</th>
 <th>what stays confined</th>
+<th>reads</th>
+<th>env</th>
 </tr>
 </thead>
 <tbody>
@@ -794,11 +1097,15 @@ Read them together:</p>
 <td><strong>claude</strong> — <code>unsandboxed_commands</code></td>
 <td>a <strong>named command</strong>, fully (filesystem too)</td>
 <td>every <em>other</em> command</td>
+<td>credential locations <strong>denied</strong> to every other command (<a href="#the-seeded-policy-denies-credential-reads">the seeded policy</a>); the named command can read them</td>
+<td>credential variables <strong>unset</strong> for every other command; the named command inherits them</td>
 </tr>
 <tr>
 <td><strong>codex</strong> — <code>network_access</code></td>
 <td>the <strong>socket/network layer</strong>, for <em>every</em> command (no per-domain scoping)</td>
-<td>the <strong>filesystem</strong>, for every command</td>
+<td>the <strong>filesystem</strong> (writes), for every command</td>
+<td><strong>not confined</strong>: codex reads none of the seeded policy, so a re-run can read your credentials</td>
+<td>inherited by every command</td>
 </tr>
 </tbody>
 </table>

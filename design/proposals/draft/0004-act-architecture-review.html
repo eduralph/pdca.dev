@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal: Act architecture review — a second Act leaf fed by a deterministic collector — PDCA Harness</title>
+<meta name="description" content="Act improves the process. Its leaf reads frozen bundles&#x27; §6, §7 and §10 and produces">
+<meta property="og:title" content="Proposal: Act architecture review — a second Act leaf fed by a deterministic collector — PDCA Harness">
+<meta property="og:description" content="Act improves the process. Its leaf reads frozen bundles&#x27; §6, §7 and §10 and produces">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="proposal-act-architecture-review--a-second-act-leaf-fed-by-a-deterministic-collector">Proposal: Act architecture review — a second Act leaf fed by a deterministic collector</h1>
+<blockquote>
+<p>Enhancement proposals (KEP/RFC-style) are how larger changes and milestone plans are
+proposed. Move this file from <code>draft/</code> to <code>accepted/</code> when accepted; an accepted proposal
+is never edited — a later proposal supersedes it, recorded in <code>../proposals/README.md</code>.
+If a decision is foundational rather than a change, it may instead warrant an ADR.</p>
+</blockquote>
+<h2 id="motivation">Motivation</h2>
+<p>Act improves the <strong>process</strong>. Its leaf reads frozen bundles' §6, §7 and §10 and produces
+process deltas: a spec field, a rule, a gate or an agent skill
+(<a href="https://github.com/eduralph/pdca-harness/blob/main/template/agents/act.md.jinja"><code>template/agents/act.md.jinja</code></a>). It never reads
+the code. A design issue reaches Act only if a cycle happened to write it into its record,
+and then Act only names it and hands it to the human to schedule. Nothing in the cycle
+looks at the system as a whole, so two kinds of architectural signal go unseen.</p>
+<p><strong>Drift between the documented design and the code.</strong> Every bundle's Check sees only its
+own patch. #904 records the evidence from wyrd-pdca. A manual run on 2026-11-09 over 633
+commits found five design/code mismatches in Wyrd's arc42 docs that every Check had passed
+(getwyrd/wyrd#1052 to #1056). Among them:</p>
+<ul>
+<li>a building-block view naming crates that do not exist;</li>
+<li>a container diagram still showing a metadata store that ADR-0042 replaced;</li>
+<li>a composition-root crate doing far more than the design says. Only the change history
+showed this; the dependency graph looked clean.</li>
+</ul>
+<p><strong>Clusters of follow-up issues on one subsystem.</strong> Each cycle files its own follow-ups, and
+each is right where it was found. A run of them against one part of the code is a design
+signal, but no single cycle can see it. Example: what a flow does when <code>main</code> moves mid-run
+was handled one cycle at a time, in #765, #893, #756, #757 and #626. The shared cause, that
+a run never pins its base commit, was named only on 2026-11-12 and filed as #946–#949, after
+a maintainer merged six Dependabot PRs into a target repository during a running flow and
+broke it.</p>
+<p>The maintainer decided the shape on #904: <strong>two Act leaves</strong>, one for process (today's) and
+one for architecture, rather than one widened Act.</p>
+<h2 id="design">Design</h2>
+<p>The principles are the harness's own. Deterministic code gathers the facts, a model
+interprets them, and the human decides
+(<a href="/design/adr/0004-no-model-writes-the-decision.html">ADR-0004</a>). Every fact that must be right
+every time, including the four traps from the #904 test run, is computed by tested code.
+The model only gets an evidence file it cannot fabricate.</p>
+<h3 id="1-collector-pdca-act-arch-index-deterministic-read-only">1. Collector: <code>pdca act arch-index</code> (deterministic, read-only)</h3>
+<p>The counterpart of <code>pdca act index</code>. It writes a reproducible facts file plus a rendered
+<code>.md</code> for a review window. It is pure stdlib
+(<a href="/design/adr/0008-stdlib-only-python.html">ADR-0008</a>) and reaches git and the tracker through
+subprocesses, as the driver already does.</p>
+<p><strong>Snapshots are immutable and published atomically.</strong> Each run builds the complete snapshot
+(JSON, rendered <code>.md</code>, copied design docs) in a temporary sibling directory and validates it.
+It fsyncs the files, then renames the directory to
+<code>process/arch-index/&lt;UTC timestamp&gt;-&lt;content sha256[:12]&gt;/</code> in one step. A crash leaves only
+a temporary directory, which the next run removes, never a partial snapshot. A published
+snapshot is never overwritten. The JSON records:</p>
+<ul>
+<li>the target commit it read;</li>
+<li>the review window;</li>
+<li>the time of the tracker query;</li>
+<li>the <code>[act.architecture]</code> config it ran with.</li>
+</ul>
+<p>A review cites its snapshot by that name, so evidence a past review cited is never
+replaced.</p>
+<p>The <code>design_docs</code> are <strong>pinned to the same commit</strong>. The collector expands each configured
+path at that commit with <code>git ls-tree -r -z &lt;commit&gt; -- &lt;path&gt;</code>, so a directory such as the
+arc42 or ADR folder yields its files. It reads each blob with <code>git show &lt;commit&gt;:&lt;file&gt;</code> and
+copies it into the snapshot directory with its sha256,
+and the leaf reads those copies, never the live files. Structure, history and design
+therefore always come from one commit, and a review can be reproduced from its snapshot
+alone.</p>
+<p><strong>One collector at a time, with recoverable leftovers.</strong> A collector run holds Act's
+session lock (the cross-platform helper in <code>act.py</code>, see Routing below) from start to
+publication.</p>
+<ul>
+<li>Its staging directory and throwaway worktree carry a sibling owner file holding the pid
+and start time. This is modelled on the lane worktrees' owner files (<code>worktree.py</code>),
+which record the bundle instead.</li>
+<li>Under the lock, a run removes a leftover staging directory or worktree, including its
+<code>.git/worktrees</code> registration, only when the stamped owner is provably dead.</li>
+<li>A killed run therefore leaves debris that the next run clears, and a concurrent run never
+removes another run's live work.</li>
+</ul>
+<p><strong>Read-only by construction.</strong> The collector never runs anything in the instance's or the
+target's working checkout:</p>
+<ul>
+<li>Git history is read with plumbing commands only.</li>
+<li><code>structure_command</code> runs in a throwaway detached worktree of the recorded commit, removed
+afterwards. Its documented defaults use locked and offline modes, e.g.
+<code>cargo metadata --format-version 1 --locked --offline</code>.</li>
+<li>A worktree alone confines nothing, because the command could write outside its directory
+or into the shared <code>.git</code>. So the command also runs inside the OS sandbox the harness
+already uses for read-only leaves, with only the throwaway worktree and a scratch
+directory writable.</li>
+<li>As detection on top of the sandbox, the collector compares the primary checkout's
+<code>git status --porcelain</code> and <code>git for-each-ref</code> output before and after the command.</li>
+<li>A command that fails in that mode, or leaves its own worktree dirty, is recorded as a
+failed-structure row. It is not retried without the lock or the sandbox.</li>
+<li>A command that <strong>changed the primary state</strong> despite the sandbox <strong>aborts the run</strong>:
+nothing is published, and the exact <code>git status</code> and ref differences are printed. The
+collector does not try to undo them; reverting changes in an operator's checkout
+automatically is a larger risk than stopping. See open question 6.</li>
+<li>Where the sandbox is unavailable, the structure part is skipped and reported, and the
+rest of the index still runs.</li>
+</ul>
+<p><strong>Instance-supplied inputs</strong> (<code>pdca.toml</code>, new <code>[act.architecture]</code> table):</p>
+<ul>
+<li>
+<p><code>components</code>: a path → component mapping, e.g. <code>{ &quot;server/**&quot; = &quot;server&quot;, ... }</code>. This is
+the only real input a human writes. It was about 25 lines for Wyrd in the #904 run.</p>
+</li>
+<li>
+<p><code>structure_command</code>: the argv that prints the as-built dependency graph, plus its format.
+For Rust that is <code>cargo metadata --format-version 1</code>, <code>edges</code> from the workspace graph;
+for Python, an import graph.</p>
+<p>The harness defines the format it reads and the instance supplies the command (template
+vs instance boundary).</p>
+</li>
+<li>
+<p><code>design_docs</code>: paths to the documented design (arc42 directory, ADR directory, C4
+diagrams).</p>
+</li>
+<li>
+<p><code>bot_authors</code>: authors excluded from change history. Default: <code>dependabot[bot]</code>,
+<code>github-actions[bot]</code>.</p>
+</li>
+<li>
+<p><code>test_paths</code>: globs that mark test code. Defaults per ecosystem, e.g. <code>**/tests/**</code>.</p>
+</li>
+<li>
+<p><code>labels</code>: an <code>area:</code> label → component table, for placing issues (see 3 below).</p>
+</li>
+<li>
+<p><code>trusted_authors</code>: accounts whose provenance markers and cross-references count. Default:
+the instance's maintainers and its bot accounts.</p>
+</li>
+</ul>
+<p><strong>Facts it computes</strong>, each row with a stable id so the model can cite it:</p>
+<ol>
+<li>
+<p><strong>Structure.</strong> Component → component edges from <code>structure_command</code>. The edges the
+documented design names (where the docs make them machine-readable) are compared with
+these.</p>
+</li>
+<li>
+<p><strong>Change history, with the four #904 traps handled in code:</strong></p>
+<ul>
+<li>commits per component counted with <code>git rev-list --count -- &lt;paths&gt;</code>, never by summing
+file revisions (trap 1: a 3× overcount);</li>
+<li><code>bot_authors</code> filtered out before any coupling is computed (trap 2: Dependabot pin
+bumps showed as 60–75 % workflow coupling);</li>
+<li>source and <code>test_paths</code> counted separately (trap 3: a crate looked coupled to the crate
+holding its end-to-end tests);</li>
+<li>coupling reported per time window, at least the review window next to all history,
+with the dates of joint commits (trap 4: coupling from a finished build-out phase).</li>
+</ul>
+</li>
+<li>
+<p><strong>Tracker clusters.</strong> Issues opened or updated in the window, mapped to components. Free
+issue text cannot be the source:</p>
+<ul>
+<li>Harness producers do not write <code>path:line</code> citations or a fixed follow-up phrase
+reliably: the Act leaf's routing (<code>template/agents/act.md.jinja:24-44</code>) requires only a
+link, and the triage bot's issue body can omit a path.</li>
+<li>Any issue author can type either pattern into a public issue.</li>
+</ul>
+<p>So the collector uses only <strong>authenticated or harness-written provenance</strong>:</p>
+<ul>
+<li><strong>Labels.</strong> An <code>area:</code> → component table (<code>[act.architecture].labels</code>). A label counts
+only if the issue's author is in <code>trusted_authors</code>, or the issue timeline's <code>labeled</code>
+event for it was made by a maintainer.
+<ul>
+<li>ADR-0017's triage bot picks <code>area:</code> with a model reading the untrusted issue text, so
+a label only the bot set does not count. Otherwise a stranger could steer several
+reports into one cluster.</li>
+<li>Once a maintainer sets or re-sets the label, it counts.</li>
+</ul>
+</li>
+<li><strong>A provenance marker.</strong> Every harness producer that files a follow-up writes a
+marker: the Act leaf, Check carry-forwards, <code>pdca triage</code>, and the routed items of this
+review. The marker is <code>&lt;!-- pdca:follow-up-of #N paths=&lt;p1&gt;,&lt;p2&gt; --&gt;</code>, and phase 1
+updates each producer to write it. The marker is counted only on issues whose author is
+in <code>[act.architecture].trusted_authors</code> (default: the instance's maintainers and its
+bot accounts), so a stranger cannot fake it.</li>
+<li><strong>Tracker cross-references.</strong> GitHub's issue timeline cross-reference events, filtered
+to the same <code>trusted_authors</code>, link a follow-up to its origin when no marker exists.</li>
+</ul>
+<p>Output: follow-ups per component per window, the chains themselves, and a count of
+in-window issues no rule could place. That last count is reported, not hidden.</p>
+</li>
+<li>
+<p><strong>Previous findings.</strong> The findings and routing of the last architecture review, so a
+recurrence is visible. The frontier works like Act's (#299).</p>
+</li>
+<li>
+<p><strong>Unmapped paths.</strong> Every changed path that matches no component is a row of its own,
+so a stale <code>components</code> mapping shows up instead of shrinking the review silently.</p>
+</li>
+</ol>
+<h3 id="2-leaf-act-architecture">2. Leaf: <code>act-architecture</code></h3>
+<p>A role in the shape of ADR-0011 (planned, #716): a prompt, an input manifest and an output
+schema. The <strong>input manifest</strong> is the facts file and the <code>design_docs</code>, nothing else; not
+the bundles, which are the process leaf's input.</p>
+<p><strong>Output schema.</strong> A list of findings, each with:</p>
+<ul>
+<li><code>kind</code>: <code>drift</code> | <code>hotspot</code> | <code>follow-up-cluster</code> | <code>boundary-question</code> | <code>stale-mapping</code>;</li>
+<li><code>component</code>;</li>
+<li><code>subject</code>: a structured, stable locator of what the finding is about, chosen from
+locators <strong>the collector generated</strong>. The leaf picks one; it never writes one:
+<ul>
+<li>a dependency edge <code>a → b</code>;</li>
+<li>the root issue of a follow-up chain;</li>
+<li>a design-doc element, given as file plus heading path (e.g.
+<code>05-building-block-view.md#Level 2/client</code>), which the collector lists for every
+pinned design doc;</li>
+<li>an unmapped path prefix;</li>
+<li>a history metric: component, metric (<code>commits</code> | <code>coupling:&lt;other component&gt;</code>), source
+or test, and window, for hotspot and coupling findings found from history alone.</li>
+</ul>
+</li>
+<li><code>evidence</code>: one or more facts-file row ids;</li>
+<li><code>claim</code>: one sentence;</li>
+<li><code>route</code>: <code>tracker</code> | <code>proposal</code> | <code>adr</code> | <code>design-doc-fix</code>.</li>
+</ul>
+<p>The runner validates this at the boundary. <strong>A finding with no evidence row, or citing a row
+that does not exist, is rejected</strong>, the per-finding evidence contract of proposal 0001
+applied to this leaf.</p>
+<p><strong>Session.</strong> Interactive, like <code>[leaves.act]</code>: the leaf presents the validated findings and
+the human routes each one. The result is a dated entry in <code>process/architecture-log.md</code> and
+the tracker issues the human agreed to file, opened by the human or by the leaf
+with the human's agreement, exactly as the process leaf does today.</p>
+<p><strong>Ledger.</strong> <code>process/architecture-ledger.json</code> mirrors <code>process/act-ledger.json</code>. It is
+keyed by a <strong>signal id per finding</strong>, not by component and kind; two unrelated <code>drift</code>
+findings on one component must not collide. Code derives the id as <code>kind</code> plus <code>subject</code>,
+never from the free-text <code>claim</code>, so a paraphrase of the same finding keeps its id. Two
+different findings on one design-doc element are told apart by the element's heading path.
+If two findings in one review still share an id, the runner rejects the second and asks
+the leaf to merge them.</p>
+<p><code>component</code> and <code>kind</code> are attributes on the entry. A signal that returns after its routed
+fix is flagged as an ineffective route, as the process ledger flags an ineffective delta.</p>
+<p><strong>The log is the source of truth; the ledger is derived.</strong> Every route's signal id, issue
+number and state are in <code>architecture-log.md</code> (below). The ledger is rebuilt from the log
+at the start of every session and after every recorded route. A crash between the two
+therefore never loses a route: the next session rebuilds the ledger before it decides
+whether to reuse an issue.</p>
+<p><strong>Routing is a transaction</strong>, following the <code>act log --append</code> transaction (#299):</p>
+<ol>
+<li>One session at a time holds Act's existing session lock, through Act's cross-platform
+lock helper (<code>act.py</code>: <code>flock</code> on POSIX, <code>msvcrt.locking</code> on Windows). The process and
+architecture sessions therefore never run concurrently.</li>
+<li>Each route gets a deterministic id: the snapshot name plus the finding's signal id.</li>
+<li><strong>An open route is reused.</strong> Before filing, the runner looks the signal id up in the
+ledger and re-reads the current state of the issue last filed for it.
+<ul>
+<li>If that issue is still open, the route links the new evidence to it, as a comment
+carrying the same marker, instead of filing again.</li>
+<li>If it is closed, the signal is a recurrence. A new issue is filed and the ledger flags
+an ineffective route.</li>
+</ul>
+</li>
+<li>The route is written to the log as <code>pending</code> <strong>before</strong> anything is filed.</li>
+<li><strong>Every route is filed as a tracker issue</strong>, whatever its destination: <code>tracker</code>,
+<code>proposal</code>, <code>adr</code> or <code>design-doc-fix</code>. The issue states the destination, and writing a
+proposal, ADR or doc fix is later work that starts from that issue, as every change in
+this repository does. The session itself writes no repository document, so the tracker
+is the only side effect to recover. The issue carries <code>&lt;!-- pdca:arch-route &lt;id&gt; --&gt;</code>,
+and the returned number is written to the log right after.</li>
+<li>On a retry, a route with a recorded number is skipped. A <code>pending</code> route is first looked
+up on the tracker by its marker, so an interrupted session never files twice.</li>
+<li>The frontier (the snapshot last reviewed) advances only after every route of the session
+is recorded.</li>
+</ol>
+<p>The process leaf is unchanged.</p>
+<h3 id="3-cadence-and-trigger">3. Cadence and trigger</h3>
+<ul>
+<li>
+<p><strong>Cadence:</strong> <code>[act.architecture].cadence</code>, counted in Act reviews (#904 suggests roughly
+every third), independent of <code>[driver].act_cadence</code>. Like the rest of the harness's state
+(<a href="/design/adr/0003-file-derived-bundle-state.html">ADR-0003</a>), whether a review is due is
+<strong>computed from files, not kept in a counter</strong>:</p>
+<ul>
+<li>Each completed entry in <code>process/architecture-log.md</code> records the <strong>process-review
+frontier</strong> it ran after: the number of process review entries in <code>process/act-log.md</code>
+at that moment. Completed means every route is recorded.</li>
+<li>The due count is the number of entries in <code>act-log.md</code> now, minus that recorded
+number. Dates are never compared: <code>act-log.md</code> headings carry only a date
+(<code>act.py:634</code>), and several reviews can share one.</li>
+<li>If that count is at least <code>cadence</code>, the review is <strong>due</strong>.</li>
+</ul>
+<p>This counts every way a process review completes: <code>act log --append</code>, and <code>pdca flow</code>'s
+<code>leaves.run_act</code>, which appends the entry itself. No counter can be lost to a crash or a
+concurrent session, and an aborted architecture review stays due.</p>
+<ul>
+<li><strong>In <code>pdca flow</code>.</strong> The due check runs at <strong>every</strong> post-COMPLETE Act slot, on its own,
+not only when <code>[driver].act_cadence</code> makes the process leaf run. When both are due, the
+process leaf runs first; when only the architecture review is due, it runs alone.
+<code>--no-act</code> skips both.</li>
+<li><code>pdca act index</code> prints &quot;architecture review due&quot; with the count.</li>
+</ul>
+</li>
+<li>
+<p><strong>Trigger:</strong> every <code>pdca act index</code> runs only the tracker-cluster part of the collector.
+That part is cheap: no model, no worktree, no <code>structure_command</code>. It writes no snapshot
+and checks one threshold: <code>follow_up_threshold</code> follow-ups against one component within
+<code>follow_up_window</code> (defaults to be set in phase 3, from the dry runs). Crossing it adds a
+line to the Act index recommending an architecture review. It never starts the leaf
+itself.</p>
+</li>
+<li>
+<p><code>pdca act arch-review</code> runs it on demand. <code>enabled = false</code> turns the whole thing off, for
+an instance whose target has no documented design.</p>
+</li>
+</ul>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Widen the process leaf.</strong> Rejected by the maintainer on #904. One prompt would mix two
+scopes, could not run on two cadences, and Act's narrow scope is deliberate.</li>
+<li><strong>Let the model gather the facts itself</strong> (give the leaf git and <code>gh</code>). The #904 run
+showed that each of four traps produced a wrong result before a manual cross-check caught
+it. A model would make them again, differently each run, and its evidence would not be
+reproducible.</li>
+<li><strong>Off-the-shelf tools only</strong> (code-maat, <code>cargo depgraph</code>, dependency-cruiser). They do
+not handle the traps, are per-ecosystem, and code-maat is not stdlib Python. The collector
+borrows their method, not their code.</li>
+<li><strong>Architecture rules as gates only.</strong> That is #905, which is complementary. Gates stop
+known drift from returning; this review finds drift nobody has written a rule for yet.</li>
+</ul>
+<h2 id="graduation-criteria">Graduation criteria</h2>
+<p>Three phases, each usable on its own.</p>
+<ol>
+<li>
+<p><strong>Collector.</strong> Unit tests for each trap on a fixture repository (bot commits, a tests
+directory, an old joint-commit phase, grouped revisions). An acceptance test replays two
+known answers:</p>
+<ul>
+<li>On the 2026-11-09 Wyrd snapshot, the index must show the composition-root crate as the
+top hotspot by real commit count (getwyrd/wyrd#1054), and must not show the workflow
+coupling once <code>bot_authors</code> is applied.</li>
+<li>On this repository's tracker, it must show the moving-<code>main</code> follow-ups (#765, #893,
+#756, #757 and their chains) as one cluster on the integrate/flow component, through
+their <code>area:orchestration</code> label and cross-references by trusted authors, since they
+predate the marker.</li>
+</ul>
+<p>Tests also cover:</p>
+<ul>
+<li>an issue by an untrusted author carrying a forged marker, which is not counted;</li>
+<li>a second run on the same day, which leaves the first snapshot byte-identical;</li>
+<li>a <code>structure_command</code> that dirties the worktree, which yields a failed-structure row
+and leaves the target checkout untouched.</li>
+</ul>
+<p>Both are hand-checked answers, so they serve as regression tests.</p>
+</li>
+<li>
+<p><strong>Leaf.</strong> Schema validation rejects an evidence-free finding (test with a stubbed leaf
+output). One live run each on wyrd-pdca and pdca-pdca, reviewed by the maintainer, is
+recorded in <code>architecture-log.md</code>.</p>
+</li>
+<li>
+<p><strong>Cadence and trigger.</strong> Tests for the cadence count and the threshold line in <code>act index</code>. Threshold defaults set from the phase-1 replays.</p>
+</li>
+</ol>
+<p>Done when an instance can turn it on with only <code>[act.architecture]</code> filled in, and the docs
+(<code>docs/06-act.md</code>, <code>docs/09-configuration-reference.md</code>, architecture §5/§6) describe it.</p>
+<h2 id="security-impact">Security impact</h2>
+<p>The collector reads the tracker, and <strong>issue text is untrusted input</strong>
+(<a href="/design/adr/0017-issue-priority-and-automated-triage.html">ADR-0017</a> §4). It trusts nothing
+an issue author can write:</p>
+<ul>
+<li>Components come from labels, which only people with triage rights set.</li>
+<li>Provenance markers and cross-references count only on issues by <code>trusted_authors</code>.</li>
+<li>The markers are parsed with one fixed pattern, and only <code>#N</code> numbers and paths that match
+a <code>components</code> glob are kept.</li>
+</ul>
+<p>The facts file holds paths, numbers, issue ids and counts, never prose. The leaf therefore
+sees no issue body, and an issue author can neither address it nor add an issue to a
+cluster. A trusted author's account being compromised is out of scope here, as it is for
+the rest of the harness.</p>
+<p><code>structure_command</code> is instance configuration, trusted like every other <code>pdca.toml</code> argv.
+The collector still runs it only in a throwaway worktree with locked defaults and a
+cleanliness check, so a misbehaving command cannot change the target's checkout.</p>
+<p>The leaf runs interactively with the human, like the process leaf, with no credential the
+process leaf does not already have. Anything it would file goes through the human's
+agreement. Commit messages and paths from the target repository are already read by other
+leaves; nothing new becomes trusted.</p>
+<h2 id="backward-compatibility">Backward compatibility</h2>
+<p>Additive. With no <code>[act.architecture]</code> table the feature is off, and <code>act index</code>, <code>act log</code>
+and the process leaf behave exactly as today. New files appear under <code>process/</code> only when it
+runs. Instances pick it up through the normal template update (ADR-0016: instances follow
+<code>main</code>).</p>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>Ordering against migration step 3 (#716).</strong> Phase 2 needs a role with an output schema.
+Either wait for #716 or make this the first new role built in that shape.</li>
+<li><strong>Machine-readable design edges.</strong> Phase 1 can compare structure with the documented
+design only where the docs state edges in a form code can read (e.g. a Mermaid C4
+diagram). Should instances be asked to keep one such diagram, or is drift against prose
+docs left to the leaf?</li>
+<li><strong>Producers to update in phase 1.</strong> Which producers file follow-ups today needs a
+complete list before the marker is added: the Act leaf, Check carry-forwards and
+<code>pdca triage</code> at least. Whether to backfill markers on existing open issues, or only
+count from the change onward, is also open.</li>
+<li><strong>Where the trigger threshold lives.</strong> As a recommendation line in <code>act index</code> (proposed),
+or also as a §10-style candidate in the next Plan?</li>
+<li><strong>Template or instance for <code>structure_command</code> defaults.</strong> Ship per-ecosystem defaults in
+the template, or require every instance to set it?</li>
+<li><strong>Undoing a detected change to the primary checkout.</strong> This proposal stops and reports
+instead of reverting, because an automatic revert could destroy an operator's own
+concurrent edits. The Codex review of this draft argued for restoring &quot;verified
+command-owned changes&quot; under a lock. Decide whether such ownership can be proven
+reliably enough to revert automatically.</li>
+</ol>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

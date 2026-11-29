@@ -691,8 +691,7 @@ location denied differently to the two (below);</li>
 <p>Nothing is <em>masked</em> (shown to the command as a stand-in value and swapped
 back in on the way out): a masked token still leaves with the leaf's
 traffic, which is the thing this exists to stop.</p>
-<p><strong>Where it holds.</strong> The deny rides in every seeded file; it does not change
-<em>when</em> a file is seeded:</p>
+<p><strong>Where it holds.</strong> The deny rides in every seeded file:</p>
 <table>
 <thead>
 <tr>
@@ -708,24 +707,24 @@ traffic, which is the thing this exists to stop.</p>
 <td>enforced</td>
 </tr>
 <tr>
-<td>claude Check leaf with <code>unsandboxed_commands</code></td>
-<td>yes, sandbox on, <code>--setting-sources project</code></td>
+<td>claude or no-family Check leaf (<a href="#the-leaf-sandbox">below</a>)</td>
+<td>always, sandbox on, <code>--setting-sources project</code></td>
 <td>enforced</td>
 </tr>
 <tr>
-<td>claude Check leaf with only a network grant (<code>allowLocalBinding</code>, <code>allowedDomains</code>)</td>
-<td>yes, <code>enabled</code> left to your own settings</td>
-<td>the <code>Read(...)</code> rules bind the Read tool; the <code>sandbox</code> blocks bind only when your own settings turn the sandbox on</td>
+<td>codex or gemini Check leaf with a network grant (<code>allowLocalBinding</code>, <code>allowedDomains</code>)</td>
+<td>yes</td>
+<td>none: neither CLI reads the file</td>
 </tr>
 <tr>
-<td>Check leaf with nothing granted</td>
-<td>none</td>
-<td>none: the leaf runs under your ambient settings</td>
+<td>other Check leaf the harness does not confine (<a href="#the-leaf-sandbox">below</a>)</td>
+<td>always; a grant only for a family with a <code>settings_scope_argv</code></td>
+<td>the <code>Read(...)</code> rules bind the Read tool; the <code>sandbox</code> blocks bind only when the sandbox is on</td>
 </tr>
 </tbody>
 </table>
-<p>Seeding every claude Check leaf with the sandbox on and confined to the
-seed is tracked in #936. A codex leaf reads none of this file
+<p>A claude Check leaf whose policy cannot be put in place is not run at all
+(<a href="#the-leaf-sandbox">below</a>). A codex leaf reads none of this file
 (<a href="#the-codex-leaf-reaches-docker-a-different-way">the two grants</a>). The plan
 reviewer runs no bundle code, so there the deny is defence in depth.</p>
 <p><strong>The locations denied.</strong> A named minimum, not the whole rule: a credential
@@ -927,6 +926,127 @@ such gap.</p>
 there — so this moves nobody's auth; only the commands it runs lose them. A
 variable known only by a pattern (<code>CARGO_REGISTRIES_&lt;NAME&gt;_TOKEN</code>,
 <code>TF_TOKEN_&lt;host&gt;</code>) cannot be listed this way and stays set.</p>
+<h4 id="the-leaf-sandbox">The leaf sandbox</h4>
+<p>Every Claude Code Check leaf, the reviewer and each advisory, runs under the
+policy the harness seeds into its temp cwd, whether or not <code>[leaves.sandbox]</code>
+sets anything (issue #936): the sandbox on and failing closed
+(<code>enabled: true</code>, <code>allowUnsandboxedCommands: false</code>,
+<code>failIfUnavailable: true</code>), the credential deny
+<a href="#the-seeded-policy-denies-credential-reads">above</a>, and any grant you opted
+into. It runs with <code>--setting-sources project</code>, exactly once, so it loads
+that file and none of your own settings files. When the harness cannot put
+the policy in place, or cannot tell that the leaf will load it, the leaf
+does not run.</p>
+<p><strong>Which leaves this covers.</strong> Only Claude Code Check leaves; a Check leaf
+with no <code>family</code> is one. A <strong>codex</strong> Check leaf keeps
+<code>--sandbox workspace-write</code>, with no harness credential-read deny (follow-up
+#981), and a <strong>gemini</strong> one gets no harness confinement (#982); both are
+taken at their word, their <code>argv</code> not read. <strong>antigravity</strong>, <code>generic</code> and
+custom-family Check leaves get none either (#982), unless their <code>argv</code> is
+one of the shapes below.</p>
+<p><strong>The shapes the harness confines.</strong> It reads the leaf's configured <code>argv</code>
+word by word, with no shell parsing:</p>
+<ol>
+<li><code>claude</code>, or an absolute path whose last part is <code>claude</code>
+(<code>/usr/local/bin/claude</code>);</li>
+<li><code>node</code>, or an absolute path whose last part is <code>node</code>, then at once an
+absolute path ending in <code>/@anthropic-ai/claude-code/cli.js</code>, with no node
+options;</li>
+<li>a bare <code>env</code>, then at once shape 1 or 2, with no <code>env</code> options and no
+<code>NAME=value</code> words: a variable set there (<code>PATH</code>, <code>HOME</code>, <code>LD_PRELOAD</code>,
+<code>CLAUDE_*</code>, <code>NODE_*</code>) could move what the harness relies on, so set it in
+the flow's environment instead.</li>
+</ol>
+<p>A bare name is looked up on the flow's <code>PATH</code>; a relative path such as
+<code>target/node_modules/.bin/claude</code> is never a shape, as it would run a Claude
+Code from the tree under review. After the command, only these options:
+<code>-p</code> / <code>--print</code>, <code>--verbose</code>, <code>--agent V</code>, <code>--permission-mode V</code>,
+<code>--model V</code>, <code>--effort V</code>, <code>--output-format V</code>, <code>--max-turns V</code>,
+<code>--append-system-prompt V</code>, and <code>--allowedTools</code> / <code>--allowed-tools</code> /
+<code>--disallowedTools</code> / <code>--disallowed-tools</code> with one or more values. Each is
+spelled <code>--opt V</code> or <code>--opt=V</code>; the <code>=</code> form holds exactly one value, so
+write <code>--allowedTools=Read,Write</code> (in <code>--allowedTools=Read Write</code>, Claude
+Code would read <code>Write</code> as the prompt). A value may not be empty or start
+with <code>-</code>; there are no positional words, no <code>--</code>, and no option left at the
+end without its value. <code>--add-dir</code> is not allowed: it widens what the leaf
+may touch (the harness adds its own for grounding).</p>
+<p>Under <code>family = &quot;claude&quot;</code>, or with no <code>family</code>, any other launcher or option
+is <strong>refused, by design</strong>: an unlisted wrapper such as <code>npx</code>, <code>sudo</code>,
+<code>bash -c</code> or <code>ionice</code> is not taken to be &quot;probably fine&quot;. The leaf is not
+run, its error log names the word and its position in <code>argv</code>, and §6 shows
+&quot;leaf did not run&quot;. The npm launchers (<code>npx</code>, <code>npm exec</code>, <code>pnpm dlx</code>, <code>bunx</code>,
+<code>yarn dlx</code>) stay refused for now.</p>
+<p>Under <code>generic</code>, <code>other</code> or a family name of your own, a leaf in one of
+these shapes is confined as a claude one is. Anything else, an unlisted
+wrapper around Claude Code included, is <strong>not detected</strong>: it is not
+confined and runs as before, its seed holding the credential deny, with no
+grant, the sandbox not turned on and no <code>--setting-sources</code>. A family whose
+<code>[families.&lt;name&gt;]</code> table sets a <code>settings_scope_argv</code> keeps its grants and
+flag as before. When a piece of its <code>argv</code> names Claude Code (a word whose
+last part is <code>claude</code>, or one holding <code>@anthropic-ai/claude-code</code>), a stderr
+warning says the leaf is not confined and should set <code>family = &quot;claude&quot;</code>, as
+it does for a codex or gemini leaf whose <code>argv</code> names it. The warning
+changes nothing about the run.</p>
+<p>A confined leaf spawns with a <strong>built-in</strong> profile, claude's under
+<code>family = &quot;claude&quot;</code> or no family, the generic one otherwise (the role prompt
+inlined, no stream). Its <code>[families.&lt;name&gt;]</code> table is ignored, and one
+stderr line names each field it sets (even to the built-in's value) and the
+profile it runs on: every field that adds flags (<code>stream_argv</code>,
+<code>agent_flag</code>, <code>effort_argv</code>, <code>settings_scope_argv</code>, …) lands after the
+<code>argv</code> read above, so an override could slip a <code>--settings</code> or a second
+<code>--setting-sources</code> past it. For the same reason a leaf's <code>model</code>, <code>effort</code>
+or <code>agent</code> may not start with <code>-</code>.</p>
+<p><strong>The trust boundary.</strong> The harness trusts the <code>claude</code> and <code>node</code> on the
+flow's <code>PATH</code>, and the flow's environment, except two variables that refuse
+the leaf: a non-empty <code>CLAUDE_CODE_RESTRICTED</code>, and any non-empty
+<code>NODE_OPTIONS</code>. The error log names the variable, never its value.</p>
+<p><strong>When a leaf is not run.</strong> The settled <code>check-review.error.log</code> (or
+<code>check-advisory-&lt;id&gt;.error.log</code>) says why, and the placeholder files it as
+<code>startup-empty</code>, like a missing binary: §6 shows &quot;leaf did not run&quot;.</p>
+<p><strong>Your own settings.</strong> The flag is on for every claude Check leaf, so the
+leaf no longer reads your user settings:</p>
+<ul>
+<li>authentication kept there (<code>apiKeyHelper</code>, <code>env.ANTHROPIC_API_KEY</code>) is not
+seen. Move it into the environment, or the leaf fails at start (the error
+lands in the bundle's <code>*.error.log</code>);</li>
+<li>only your denies are carried over, from <code>~/.claude/settings.json</code> (and
+<code>$CLAUDE_CONFIG_DIR/settings.json</code>): the <code>sandbox.filesystem.denyRead</code>
+paths, the <code>permissions.deny</code> <code>Read(...)</code> rules and the
+<code>sandbox.credentials.envVars</code> entries with <code>mode: &quot;deny&quot;</code>. An <code>allowRead</code>
+of yours is carried only when it lies inside one of your own denies and,
+with <code>..</code> folded and symlinks resolved, reaches nothing the harness
+denies: <code>~/src/../.ssh</code> is dropped, as is <code>~/keys/pub</code> when <code>~/keys</code> links
+to <code>~/.ssh</code>, and any entry through a link that cannot be followed. Entries
+are read as written, spaces included, and a dropped one is named on
+stderr. Nothing else is carried.</li>
+</ul>
+<p><strong>Write and network confinement now apply.</strong> A reviewer that ran with no
+sandbox now gets its write and network confinement, so a red→green that
+fetches packages needs those hosts in <code>allowedDomains</code>
+(<a href="#letting-the-reviewer-settle-prior-art-mechanically-opt-in">below</a>) or its
+command in <code>unsandboxed_commands</code>
+(<a href="#docker-backed-conformance-gates-opt-in">below</a>).</p>
+<p><strong>A host where the sandbox cannot start.</strong> <code>failIfUnavailable</code> is on for
+every claude Check leaf, so where Claude Code's sandbox cannot start, the
+leaf comes back as a placeholder review and a §6 item, never an unconfined
+review. That sandbox runs on macOS, Linux and WSL2 only: on native Windows
+it is every claude Check leaf, so run the flow under WSL2. On Ubuntu 24.04
+and later it includes the stock <code>/usr/bin/bwrap</code>, which its AppArmor profile
+stops from creating the nested user namespaces the sandbox needs. The fix is
+an AppArmor profile that grants <code>userns</code> to a copy of <code>bwrap</code>, with that
+copy first on the flow's <code>PATH</code> and alone in its directory (anything else
+there would shadow the same name further down <code>PATH</code>).</p>
+<pre><code class="language-text"># /etc/apparmor.d/pdca-bwrap — load with: sudo apparmor_parser -r /etc/apparmor.d/pdca-bwrap
+abi &lt;abi/4.0&gt;,
+include &lt;tunables/global&gt;
+
+profile pdca-bwrap /usr/local/lib/pdca-bwrap/bwrap flags=(unconfined) {
+  userns,
+}
+</code></pre>
+<pre><code class="language-bash"># Prepend, never replace: the rest of PATH must still resolve
+export PATH=&quot;/usr/local/lib/pdca-bwrap:$PATH&quot;
+</code></pre>
 <h4 id="letting-the-reviewer-settle-prior-art-mechanically-opt-in">Letting the reviewer settle prior art mechanically (opt-in)</h4>
 <p>The reviewer's prior-art check (<code>T4</code> contribution / <code>T5</code> judgment) spans
 merged history <em>and</em> the <strong>closed/rejected-PR corpus</strong>. Merged history is
@@ -1034,8 +1154,8 @@ all. If your <strong>auth</strong> lives there (<code>apiKeyHelper</code>, or <c
 move it into the environment or the leaf will fail to start. It fails
 loudly, and the error lands in the bundle's <code>*.error.log</code>.</p>
 </blockquote>
-<p>Both ride <em>with</em> the exemption: an instance that names no command keeps
-today's behaviour exactly, rather than having a policy imposed on it. And this
+<p>(0) to (2) apply to every claude Check leaf, exemption or not, and the
+exemption adds just its <code>excludedCommands</code> (<a href="#the-leaf-sandbox">the leaf sandbox</a>). And this
 is <strong>claude-family only</strong> — a family that cannot be confined to the harness's
 own settings (codex) cannot have a bounded exemption, so the harness
 <strong>refuses</strong> the grant there rather than hand out an unbounded one.</p>

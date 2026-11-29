@@ -462,7 +462,7 @@ default). Keys every leaf table takes:</p>
 </tr>
 <tr>
 <td><code>family</code></td>
-<td><code>claude</code>, <code>codex</code>, <code>gemini</code>, or any name with a <code>[families.&lt;name&gt;]</code> profile; unknown names get the generic profile. Drives grounding flags, role injection and the STOP guard.</td>
+<td><code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>other</code>, or any name with a <code>[families.&lt;name&gt;]</code> profile; unknown names get the generic profile. Drives grounding flags, role injection and the STOP guard. A Check reviewer or advisory differs: with no family it is <code>claude</code>; under <code>claude</code> an <code>argv</code> the harness cannot confine is not run; under any other name except <code>codex</code> and <code>gemini</code>, an <code>argv</code> it can confine is confined on the generic profile (<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</td>
 </tr>
 <tr>
 <td><code>interactive</code></td>
@@ -540,7 +540,10 @@ default). Keys every leaf table takes:</p>
 </table>
 <h2 id="familiesname"><code>[families.&lt;name&gt;]</code></h2>
 <p>Vendor behaviour is data. Built-in profiles ship for <code>claude</code>, <code>codex</code>, <code>gemini</code>
-and <code>generic</code>; declare a table to add or override one, no driver change needed.</p>
+and <code>generic</code>, plus <code>other</code> (the generic profile under the template's &quot;not yet
+wired&quot; name); declare a table to add or override one, no driver change needed.
+A Check leaf the harness confines ignores its table, with a note on stderr
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</p>
 <table>
 <thead>
 <tr>

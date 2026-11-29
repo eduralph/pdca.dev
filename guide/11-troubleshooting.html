@@ -171,10 +171,35 @@ shell's sandbox, not the leaf's (<a href="/guide/05-check.html#runtime-tests-tha
 leaf sandbox denies the Docker socket. Name the command in
 <code>[leaves.sandbox] unsandboxed_commands</code> (Claude) or set <code>network_access = true</code>
 (Codex) (<a href="/guide/05-check.html#docker-backed-conformance-gates-opt-in">05</a>).</p>
-<p><strong>A leaf fails to start after you added a sandbox exemption.</strong> The leaf now
-loads project settings only, so authentication kept in your user settings
-(<code>apiKeyHelper</code>, <code>env.ANTHROPIC_API_KEY</code>) is not seen. Move it into the
-environment. The error is in the bundle's <code>*.error.log</code>.</p>
+<p><strong>A claude Check leaf fails to start.</strong> Every claude reviewer and advisory
+loads project settings only, the policy the harness seeds, exemption or not
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>). Authentication kept in your user
+settings (<code>apiKeyHelper</code>, <code>env.ANTHROPIC_API_KEY</code>) is not seen. Move it into
+the environment. The error is in the bundle's <code>*.error.log</code>.</p>
+<p><strong>§6 says a claude (or no-family) Check leaf did not run, and its error log
+says &quot;not spawned&quot;.</strong> The harness did not start it. The log names why: a word
+of its <code>argv</code> outside the shapes the harness can confine, with its position
+(a relative path to <code>claude</code> or <code>cli.js</code> is one), an option missing its
+value, <code>CLAUDE_CODE_RESTRICTED</code> or any <code>NODE_OPTIONS</code> in the flow's
+environment, a <code>model</code> or <code>effort</code> that starts with <code>-</code>, or a sandbox policy
+that could not be written. Fix that, then re-run
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</p>
+<p><strong>A Check leaf runs Claude Code but is not confined.</strong> Under <code>generic</code>,
+<code>other</code> or a family name of your own, the harness detects only the shapes
+docs 05 lists. An unlisted wrapper around Claude Code is not detected: it
+runs as before, seeded the credential deny but no grant and no
+<code>--setting-sources</code>, unless your <code>[families.&lt;name&gt;]</code> table sets a
+<code>settings_scope_argv</code>, which keeps the grants and flag it had before. A
+stderr warning says so when its <code>argv</code> names Claude Code. Set
+<code>family = &quot;claude&quot;</code> on it, or drop its <code>family</code>
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</p>
+<p><strong>Every claude Check review comes back as a sandbox placeholder.</strong> The
+sandbox cannot start. On Ubuntu 24.04 and later AppArmor denies the stock
+<code>/usr/bin/bwrap</code> the user namespace it needs: put a copy of <code>bwrap</code> with an
+AppArmor profile that grants <code>userns</code> first on the flow's <code>PATH</code>, prepending
+rather than replacing it. On native Windows it cannot start at all (Claude
+Code's sandbox supports macOS, Linux and WSL2 only): run the flow under WSL2
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</p>
 <p><strong><code>leaves: memory bound … is configured but this host cannot enforce it</code>.</strong> No
 usable <code>systemd-run --user --scope</code> (no systemd, a container, macOS). The leaves
 run unbounded; the note is the only effect.</p>

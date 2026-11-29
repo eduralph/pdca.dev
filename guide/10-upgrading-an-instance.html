@@ -192,6 +192,9 @@ with its notes; the next version's work is the one open milestone on the
 template repo. Bug fixes for the latest release are patch tags, <code>vX.Y.Z</code>.
 <code>copier update --vcs-ref vX.Y.Z</code> moves to a specific release rather than the
 newest tag.</p>
+<p><strong>Merge mode refuses fork PRs (issue #806).</strong> An operator who used
+<code>wave_mode = &quot;merge&quot;</code> to merge fork PRs into an upstream they hold merge rights on
+is now refused, and merges those PRs by hand.</p>
 <h2 id="carrying-a-local-change-to-a-template-owned-file">Carrying a local change to a template-owned file</h2>
 <p>Sometimes an instance cannot wait: a gate script the template ships has a hole,
 a prompt needs a line, a driver fix is open upstream but not released. The

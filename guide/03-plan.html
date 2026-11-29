@@ -547,6 +547,101 @@ against your repo's concretizations instead of guessing.</p>
 draft PR MAY happen during the cycle. The PR MUST NOT be marked ready before
 sign-off accepts.</p>
 </blockquote>
+<p><strong>What the publisher leaf is handed.</strong> The publisher runs after accept and reads text
+that comes from the tracker and the builder, so it isn't handed a forge or git
+credential, or a git transport, that could make a publish real. The driver pushes the
+branch and opens the draft PR itself:</p>
+<ul>
+<li>the forge and git variables it would inherit are removed, not blanked: every name
+that starts <code>GIT_</code>, <code>GH_</code>, <code>GITHUB_</code>, <code>GITLAB_</code>, <code>GLAB_</code>, <code>BITBUCKET_</code>, <code>GITEA_</code> or
+<code>FORGEJO_</code>; the SSH agent's <code>SSH_AUTH_SOCK</code>, <code>SSH_AGENT_PID</code>, <code>SSH_ASKPASS</code> and
+<code>SSH_ASKPASS_REQUIRE</code>; the D-Bus starter's <code>DBUS_STARTER_ADDRESS</code> and
+<code>DBUS_STARTER_BUS_TYPE</code>; the forge tokens a CI job may carry under other names,
+<code>GL_TOKEN</code>, <code>CI_JOB_TOKEN</code>, <code>ACTIONS_ID_TOKEN_REQUEST_TOKEN</code> and
+<code>ACTIONS_RUNTIME_TOKEN</code>; and an inherited <code>PDCA_TARGET</code> or <code>PDCA_WORKTREE</code>. That is
+the whole list (<code>_PUBLISHER_DROP_PREFIXES</code> and <code>_PUBLISHER_DROP_NAMES</code> in
+<code>src/pdca_harness/leaves.py</code>). Every other variable reaches the leaf exactly as you
+have it, including the model CLI's own login (<code>ANTHROPIC_*</code>, <code>CLAUDE_*</code>, <code>OPENAI_*</code>,
+…), a cloud's keys (<code>AWS_*</code>, <code>GOOGLE_*</code>, <code>AZURE_*</code>) and <code>HOME</code>;</li>
+<li><code>GH_CONFIG_DIR</code> and <code>GLAB_CONFIG_DIR</code> name empty directories; <code>GIT_CONFIG_GLOBAL</code> and
+<code>GIT_CONFIG_SYSTEM</code> name an empty file and <code>GIT_CONFIG_COUNT</code> is <code>0</code>;
+<code>GIT_SSH_COMMAND</code> and <code>GIT_ASKPASS</code> are <code>false</code>, a command that fails; and
+<code>GIT_TERMINAL_PROMPT</code> is <code>0</code>, so git never prompts;</li>
+<li><code>DBUS_SESSION_BUS_ADDRESS</code> names a socket that doesn't exist, so nothing in the leaf
+reaches the session bus, or the OS keyring on it. On a Linux desktop, <code>gh auth login</code>
+usually keeps the token there, not in <code>hosts.yml</code>, and <code>gh</code> asks the keyring whenever
+it finds no token in its environment or config. Removing the variable would not be
+enough: <code>gh</code> then finds <code>/run/user/&lt;uid&gt;/bus</code> by itself;</li>
+<li>git may use no transport at all: <code>GIT_ALLOW_PROTOCOL</code> is set to an empty list, so git
+refuses every protocol by name. Not the network, so it can't send a login from
+<code>~/.netrc</code>; not a local path, so <code>git push &lt;path&gt;</code> can't write refs into another
+repository on this disk; and no remote helper under any name (<code>ext::…</code>,
+<code>&lt;name&gt;::…</code>, <code>remote.&lt;name&gt;.vcs</code>). The one name an empty list lets through is the
+empty one (<code>::&lt;address&gt;</code>), for which git looks for a program <code>git-remote-</code> that git
+doesn't ship;</li>
+<li>on a git older than 2.32, which ignores <code>GIT_CONFIG_GLOBAL</code> and <code>GIT_CONFIG_SYSTEM</code> and
+so would still read your <code>~/.gitconfig</code> and its credential helper, the leaf is not
+started at all. The git checked is the one the leaf's shell runs for <code>git</code> on the
+<code>PATH</code> the leaf is handed, with a relative entry read from the instance root, where
+the leaf starts: the first file named <code>git</code>. On Windows it is two: the first <code>git</code>
+with an extension from <code>PATHEXT</code> (<code>git.exe</code>, <code>git.cmd</code>), as cmd and PowerShell find
+it, and the first <code>git</code> or <code>git.exe</code>, as Git Bash finds it. Any other host whose
+environment has a <code>PATHEXT</code> (a Cygwin or MSYS2 Python) checks those two as well.
+Without a <code>PATHEXT</code> no shell runs a <code>git.exe</code> for <code>git</code>, so none is checked (WSL puts
+Windows' own <code>git.exe</code> on the <code>PATH</code>). Each git is asked its version from the
+instance root, with the whole environment the leaf is handed, the keys above
+included, so a wrapper or version-manager shim answers as it would answer the leaf. A
+model CLI that rebuilds <code>PATH</code> for its own shell (from your shell profile, say) can
+still reach a git this never asked. A <code>git --version</code> that fails, or prints anything
+but git's own one line (<code>git version 2.53.0</code>, <code>git version 2.39.5 (Apple Git-154)</code>),
+counts as too old. One line on stderr names that git. Publish then stops with the two
+texts missing: upgrade git, or write <code>commit-msg.txt</code> and <code>pr-description.md</code> yourself
+and publish again. With no git on <code>PATH</code> the leaf starts.</li>
+</ul>
+<p>This takes forge and git credentials out of the leaf's default reach. It stops a
+confused model and raises the bar for an injected one, but it is not a sandbox. What
+stays in reach:</p>
+<ol>
+<li><code>unset GH_CONFIG_DIR DBUS_SESSION_BUS_ADDRESS; gh …</code> reaches your own <code>gh</code> login
+again, in its config or in the keyring: one deliberate step. So does a command started
+through <code>systemd-run --user</code>, which asks your user's service manager to run it outside
+the leaf's environment. On macOS and Windows, <code>gh</code> keeps its login in the Keychain or
+the Credential Manager, which this doesn't cut off at all.</li>
+<li>The driver process still holds its <code>GH_TOKEN</code>, readable at <code>/proc/$PPID/environ</code> by the
+same user.</li>
+<li>The leaf keeps Bash and your <code>HOME</code>, so a deliberate re-point still works:
+<code>GIT_CONFIG_GLOBAL=$HOME/.gitconfig</code>, or <code>curl</code> with a token read from <code>gh</code>'s
+<code>hosts.yml</code> or from <code>~/.netrc</code>.</li>
+<li>Removal goes by name. A forge token under a name the list above doesn't cover (such
+as <code>HOMEBREW_GITHUB_API_TOKEN</code>) still reaches the leaf, and so does any credential
+that isn't the forge's or git's: model-provider and cloud keys are left alone on
+purpose.</li>
+<li>A model CLI that keeps its own login in the OS keyring on the session bus, not in a
+file or a variable, can't reach it in this session either: a Codex or Gemini CLI set
+to keyring credential storage, for one. The default stores are files
+(<code>~/.claude/.credentials.json</code>, <code>~/.codex/auth.json</code>) and are not affected. Such a
+publisher can't log in and writes no texts; publish then stops with the two texts
+missing. For the publisher, keep the model CLI's login in its file.</li>
+<li>Planted config. Local git needs no transport, so &quot;no transport&quot; does not protect the
+target checkout. The leaf can still write <code>core.fsmonitor</code>, <code>core.hooksPath</code> or a hook
+into the checkout it is granted (<code>git -C &lt;checkout&gt; config …</code>), and publish's own git
+calls afterwards run that code with the driver's credential. Hardening those calls is
+a separate change.</li>
+<li><code>safe.directory</code> is lost. The empty <code>GIT_CONFIG_GLOBAL</code> / <code>GIT_CONFIG_SYSTEM</code> file
+drops your global git config, <code>safe.directory</code> included. Where the checkout is owned
+by another user (a container mount, a shared checkout), every <code>git -C &lt;checkout&gt;</code> read
+in the leaf fails with &quot;dubious ownership&quot;, and the publisher writes its texts without
+citing the target. Run the publisher as the checkout's owner. Your config is not
+copied into the scrub file on purpose: that would reopen the channel the scrub closes.</li>
+<li>No native Windows run. The tests drive the Windows git lookups on Linux, by handing
+the leaf a Windows <code>PATHEXT</code>, and no gate or CI job runs on Windows. So the two steps
+only Windows takes are untested: cmd's default extensions standing in when <code>PATHEXT</code>
+is unset, and dropping the POSIX lookup (the first file named <code>git</code>), which Git
+Bash's lookup replaces there. So is Windows itself starting a <code>git.exe</code> or <code>git.cmd</code>.
+A fault in any of these could let an old git through, or stop the leaf over a git
+that is fine.</li>
+</ol>
+<p>Closing 1–3 needs a vendor sandbox around the publisher, as the reviewer has.</p>
 <p>The brief is now written. State: <code>PLANNED</code>. The driver advances unattended into
 the Do beat — <a href="/guide/04-do.html">step 04</a>.</p>
 <p>← <a href="/guide/02-rehearse-offline.html">02 Rehearse offline</a> · <a href="/guide/">Index</a> · next: <a href="/guide/04-do.html">04 Do →</a></p>

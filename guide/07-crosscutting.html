@@ -1160,9 +1160,14 @@ pdca cleanup --apply    # execute the matched actions below
 <td>comments + closes the issue</td>
 </tr>
 <tr>
-<td><code>COMPLETE</code> (close/no-fix) or <code>DISCONTINUED</code></td>
+<td><code>COMPLETE</code> (close/no-fix) duplicate (brief has <code>Duplicate of: #N</code>, or <code>close-disposition</code> = <code>duplicate</code>)</td>
 <td>issue OPEN</td>
-<td>comments + closes the issue</td>
+<td>comments (naming <code>#N</code>) + closes as <code>duplicate</code>, only once the brief's <code>Close when</code> holds: <code>now</code>, <code>PR #M merged</code>, or <code>#M closed</code> (closed as completed). <strong>Report only</strong> while it does not yet hold, and when the target or the condition is missing, unrecognized, unreadable, or can no longer be met (PR closed unmerged, issue closed not as completed), or names the issue itself</td>
+</tr>
+<tr>
+<td><code>COMPLETE</code> (close/no-fix, not a duplicate) or <code>DISCONTINUED</code></td>
+<td>issue OPEN</td>
+<td>comments + closes the issue as <code>not planned</code></td>
 </tr>
 <tr>
 <td><code>COMPLETE</code> with an unmerged PR</td>

@@ -1084,6 +1084,11 @@ each non-final wave's PRs, so the next wave builds on a genuinely merged base.
 Needs merge rights on the base remote and relaxes STOP discipline for the
 batch; fails closed if a PR turns out non-mergeable. <code>[driver].merge_method</code>
 picks the merge strategy (<code>&quot;merge&quot;</code> / <code>&quot;squash&quot;</code> / <code>&quot;rebase&quot;</code>).
+A member whose publish pushed no branch this run (its re-publish failed before
+the push, its texts failed, or its brief names no target) is held, not
+attempted: the wave boundary never readies or merges it, its PR is left as it
+is, and the bundles that depend on it or are its <code>Conflicts with</code> partners are
+held while the rest of the run goes on.
 A merge-mode run marks each PR it pushes and then tries to merge as a
 non-final wave (<code>&quot;merge_eligible&quot;: true</code> in the bundle's <code>publish.json</code>, with a
 hash of its <code>patch.diff</code> in <code>&quot;merge_eligible_patch&quot;</code>, written before the first

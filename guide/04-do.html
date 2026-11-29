@@ -338,8 +338,97 @@ in a separate <code>git worktree</code> of the harness repo</strong> — never b
 <code>copier update</code>, or <code>git stash</code> the live checkout while a flow runs. (An advisory
 <code>pdca</code> flow-lock that refuses such maintenance while a flow is held is planned as a
 follow-up; until then this is operator discipline.)</p>
+<h3 id="where-the-builder-writes-and-what-holds-do-back-issue-976">Where the builder writes, and what holds Do back (issue #976)</h3>
+<p>A bundle's state is the files in it. A builder that wrote straight into the bundle could
+write <code>check-gates.json</code> and an accepted <code>SUMMARY.md</code> next to its <code>patch.diff</code>, and the
+bundle would read <code>COMPLETE</code> with no gate ever run. So a bundle file counts as evidence
+only if the beat that owns it wrote it. The owner table is <code>state.EVIDENCE_OWNERS</code>: each
+bundle file belongs to exactly one of Plan, Do, the driver, Check or sign-off.</p>
+<p><strong>The output directory.</strong> Each Do of a command builder gets a fresh <strong>output directory</strong>
+in <code>&lt;instance&gt;.pdca-do/</code>, next to the instance root, outside the bundle and the worktree.
+Its path is in <strong><code>$PDCA_DO_OUTPUT</code></strong> and in the prompt, and the retries of one Do share
+it. The builder writes <code>patch.diff</code>, the test (at the brief's path, relative to that
+directory) and <code>build-notes.md</code> there. Every builder family with a grounding flag is
+granted the directory (<code>--add-dir</code>): a codex builder on top of the bundle it already had,
+a claude builder on top of the worktree. A claude builder still runs from the instance
+root. (Note for #977: this slice already adds the claude <code>--add-dir &lt;output dir&gt;</code> grant.)</p>
+<p><strong>Copy-in.</strong> When the builder exits 0, the driver copies exactly those names into the
+bundle, <code>patch.diff</code> last, each with the mode a new file gets there. It reads the test
+path(s) from the brief before the builder starts. Nothing else the builder left in its
+output directory (<code>__pycache__/</code>, <code>.pytest_cache/</code>, scratch files) reaches the bundle, and
+the directory is deleted. Copy-in reads the directory's real path before the builder
+starts and refuses a source that is not a regular file at its own place under it (a link
+anywhere on the way, the directory itself swapped for one included), and a destination
+with a symbolic link in it (a <code>t -&gt; .</code> link would turn a test file <code>t/SUMMARY.md</code> into
+the bundle's own <code>SUMMARY.md</code>) or whose first part another beat owns. If a copy fails
+part-way, it takes its files back out first, then the directories it made. A failed Do,
+or a builder that exits 0 with no <code>patch.diff</code> in its output directory, copies nothing in
+and keeps the output directory if the builder left anything there; a line names it.</p>
+<p><strong>What holds Do back.</strong> While a file that only Check or sign-off writes, and that an
+iterate archives, is in the bundle (<code>check-gates.json</code>, <code>gate-logs/</code>, <code>check-review.md</code>,
+<code>check-advisory-*.md</code>, a Check leaf's <code>*.error.log</code> / <code>*.memory.jsonl</code>, <code>SUMMARY.md</code>,
+<code>size-signal.json</code>, <code>dependency-adjudication.json</code>, <code>session-carry-forward</code>,
+<code>merge-remarks.json</code>, and <code>signoff-decision</code>, which <code>flow</code> clears before any rebuild), Do
+does not start: no log is cleared or written, no attempt is counted in
+<code>loop-telemetry.json</code>, no builder is launched. One stderr line names the files and says to
+move them out; moving them out releases the hold. A plan reviewer's
+<code>plan-advisory-*.error.log</code> is Plan's and never holds Do back.</p>
+<p>Some later-beat files survive an iterate on purpose: <code>commit-msg.txt</code>, <code>pr-description.md</code>,
+<code>tracker-comment.md</code>, <code>publish.json</code>, and the driver's ledgers <code>auto-iterate.json</code>,
+<code>deferred-findings.json</code> and <code>loop-telemetry.json</code>. They never hold Do back. Instead, just
+before the builder starts, the driver lists the bundle (each name with its size and a hash
+of its content, read through a symbolic link as a reader would), and once the builder
+stops, however it stopped, it compares:</p>
+<ul>
+<li>A file from the hold list above that appeared stays where it is and holds every later
+Do back.</li>
+<li>Any other owned file that appeared (<code>stack-base*</code>, a new <code>iteration-v*</code>, a new
+<code>publish.json</code> or <code>commit-msg.txt</code>) is taken out again.</li>
+<li>A file that was there and changed or went (a rewritten <code>tracker-comment.md</code>, a deleted
+<code>deferred-findings.json</code>) is named, not put back (#920). Only that one Do is refused:
+the next Do, which a <code>pdca flow</code> run can start by itself in its next round, builds on
+the file as it is and does not flag it again, so put it right by hand before then.</li>
+<li>A changed <code>rubric-snapshot.md</code>, the rubric the reviewer will apply, is taken out, and
+the next Do makes it again from the target. Every retry of one Do is sent the rubric
+text read before attempt 1, so a retry cannot re-create a snapshot an earlier attempt
+deleted.</li>
+</ul>
+<p>Any of those stops Do with one stderr line naming every file found; names are escaped, so
+an odd file name cannot split the line. Do's own files are handled like <code>patch.diff</code>: a
+<code>patch.diff</code>, <code>build-notes.md</code>, test file or close marker written straight into the bundle
+is taken out, and the copy in the output directory (a <code>patch.diff</code>, for the close marker)
+is brought in instead, with one line saying so. With no such copy, Do stops. A Do-owned
+file that was in the bundle before the builder started and has no copy in the output
+directory stops Do too: it is not this Do's. The same check runs again after copy-in, and
+copy-in is taken back out if it finds anything. A builder that fails, or a Ctrl-C while it
+runs, gets the same clean-up before the error goes on. Stub mode and the close fast path
+are unchanged.</p>
+<p><strong>What this does not cover yet.</strong> These checks guard only the bundle being built, only up
+to the moment the builder stops, and only while the driver can still list and change that
+bundle. They do not confine the builder (#977 does), and they do not look at any other
+bundle. Until #977:</p>
+<ul>
+<li>An unconfined builder can still write into the bundle. The checks above are the guard.</li>
+<li>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
+accepted <code>SUMMARY.md</code>) into ANOTHER bundle. That bundle then reads <code>COMPLETE</code> and is
+never built again, so its own checks never run. #977 closes this for a confined
+builder; the unconfined cases go to #920.</li>
+<li>A process the builder leaves running can plant a file after the last check.</li>
+<li>If the driver itself is killed (<code>kill -9</code>) after the builder planted files, no check
+runs. A held file still holds the next Do back, but with a planted <code>patch.diff</code> the
+bundle reads <code>BUILT</code>, or <code>COMPLETE</code> beside <code>check-gates.json</code> and an accepted
+<code>SUMMARY.md</code>, and no Do runs again.</li>
+<li>A builder that makes the bundle unwritable or unlistable stops Do, but the driver may
+not be able to take out what it planted, so the bundle can read <code>BUILT</code> or even
+<code>COMPLETE</code>. The refusal line then names that state and says not to trust it; move the
+named files out by hand.</li>
+<li>A file the builder changed in place is named, not put back (#920), and only the Do
+that saw the change is refused. In an unattended <code>pdca flow</code> run the next round
+rebuilds on the changed file, and nobody checks it.</li>
+</ul>
 <h3 id="what-do-produces">What Do produces</h3>
-<p>Three artifacts land in the bundle:</p>
+<p>Three artifacts, which the builder writes into its output directory and the driver
+copies into the bundle:</p>
 <table>
 <thead>
 <tr>

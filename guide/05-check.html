@@ -1031,22 +1031,80 @@ every claude Check leaf, so where Claude Code's sandbox cannot start, the
 leaf comes back as a placeholder review and a §6 item, never an unconfined
 review. That sandbox runs on macOS, Linux and WSL2 only: on native Windows
 it is every claude Check leaf, so run the flow under WSL2. On Ubuntu 24.04
-and later it includes the stock <code>/usr/bin/bwrap</code>, which its AppArmor profile
-stops from creating the nested user namespaces the sandbox needs. The fix is
-an AppArmor profile that grants <code>userns</code> to a copy of <code>bwrap</code>, with that
-copy first on the flow's <code>PATH</code> and alone in its directory (anything else
-there would shadow the same name further down <code>PATH</code>).</p>
-<pre><code class="language-text"># /etc/apparmor.d/pdca-bwrap — load with: sudo apparmor_parser -r /etc/apparmor.d/pdca-bwrap
-abi &lt;abi/4.0&gt;,
-include &lt;tunables/global&gt;
-
-profile pdca-bwrap /usr/local/lib/pdca-bwrap/bwrap flags=(unconfined) {
+and later it includes the stock <code>/usr/bin/bwrap</code>: with
+<code>kernel.apparmor_restrict_unprivileged_userns = 1</code> (the default), Ubuntu's
+<code>bwrap-userns-restrict</code> profile lets <code>bwrap</code> create one user namespace but
+runs what it starts under <code>unpriv_bwrap</code>, which denies every capability. Claude
+Code's seccomp helper needs a capability inside a <em>nested</em> namespace, so every
+sandboxed Bash call fails with <code>apply-seccomp: write /proc/self/setgroups … Permission denied</code>. A local AppArmor override cannot loosen that <code>deny</code>.</p>
+<p><code>pdca doctor</code> reports it before a run. Under <code>== leaf sandbox ==</code> it looks up
+<code>bwrap</code> and <code>socat</code> on the <code>PATH</code> a claude leaf gets, the installed copy below
+included. On Linux, with a <code>bwrap</code> there, the REQUIRED row <code>nested user namespaces (bwrap)</code> runs <code>&lt;bwrap&gt; --ro-bind / / --dev /dev --proc /proc --unshare-user unshare --user --map-root-user true</code> with the <code>bwrap</code> that leaf
+would run. <code>MISSING</code> names the fix:</p>
+<pre><code class="language-bash">scripts/install-leaf-sandbox.sh --print   # every file it would install, with contents; no root
+make sandbox-install                      # runs sudo scripts/install-leaf-sandbox.sh
+make sandbox-uninstall                    # unload the profile, remove every installed file
+</code></pre>
+<p>The installer is opt-in; <code>make install</code> never runs it. It copies
+<code>/usr/bin/bwrap</code> to <code>/usr/local/lib/pdca-harness/sandbox-bin/bwrap</code>, alone in
+that directory, and loads an AppArmor profile that grants <code>userns</code> to that one
+path and nothing else:</p>
+<pre><code class="language-text">profile pdca-harness-bwrap /usr/local/lib/pdca-harness/sandbox-bin/bwrap flags=(unconfined) {
   userns,
 }
 </code></pre>
-<pre><code class="language-bash"># Prepend, never replace: the rest of PATH must still resolve
-export PATH=&quot;/usr/local/lib/pdca-bwrap:$PATH&quot;
-</code></pre>
+<p>It also installs a refresh script,
+<code>/usr/local/lib/pdca-harness/refresh-sandbox-bwrap</code> (outside <code>sandbox-bin/</code>),
+and an apt <code>DPkg::Post-Invoke</code> hook that runs it, so a bubblewrap upgrade
+refreshes the copy. A refresh that fails never fails apt. It removes a copy it
+cannot refresh. If it can neither refresh nor remove the copy, it withdraws the
+copy's grant instead: it unloads the profile and removes its file, so the grant
+does not return at the next boot. <code>pdca doctor</code> then reports <code>MISSING</code> until
+you re-run the installer. Removing bubblewrap removes the copy too.</p>
+<p>Before it writes anything, the installer checks every path it will use: a
+directory there must be root's and writable by root alone, and <code>sandbox-bin/</code>
+may hold nothing but <code>bwrap</code>. It also refuses when the profile is loaded but
+its file is gone, and names <code>--uninstall</code> as the fix. Then it runs the nested
+check as the user who ran <code>sudo</code> (<code>$SUDO_USER</code>; root is not restricted, so a
+root check proves nothing). A run that fails puts the host back as it found it.
+What it added is removed. What it replaced is restored, including a working
+earlier install, the owner and mode of a directory it reused, and the profile
+the kernel had loaded. On a host where <code>/usr/bin/bwrap</code> already passes, it says
+&quot;not needed&quot; and installs nothing. Re-running it is safe: identical files are
+left alone. <code>--uninstall</code> unloads the profile first; when the profile will not
+unload, it exits non-zero and removes nothing.</p>
+<p>One run at a time: an install, an <code>--uninstall</code> and the apt refresh each take
+one lock, a <code>flock</code> on <code>/run/pdca-harness-leaf-sandbox.lock</code>, before they read
+what they will change, and keep it until they exit, a rollback included. So an
+<code>--uninstall</code> started during a reinstall that then fails waits for its
+rollback, and then removes everything. A run that is still waiting after 60
+seconds stops with nothing changed. The lock file is root's alone (<code>0600</code>), so
+no other user can hold it. It stays until the next boot, <code>--uninstall</code>
+included: removing it while a run waits on it would let two runs lock two
+different files.</p>
+<p>The harness puts <code>sandbox-bin/</code> first on the <code>PATH</code> of every claude leaf,
+interactive or headless, also when the rest of that <code>PATH</code> has no <code>bwrap</code>,
+only while all of these hold:</p>
+<ul>
+<li>that directory and its <code>bwrap</code> are owned by root, not group- or
+other-writable, and not symlinks;</li>
+<li>the directory holds nothing else;</li>
+<li>the leaf can execute that <code>bwrap</code>;</li>
+<li>that <code>bwrap</code> has the same bytes as <code>/usr/bin/bwrap</code>, so a stale copy is
+never used.</li>
+</ul>
+<p>A directory on <code>PATH</code> that someone else can write would let them plant any
+command, and anything beside <code>bwrap</code> would shadow a command of that name. If a
+leaf has the <code>gh</code> guard shim, the shim stays first. That applies only to a
+directory the harness made for the shim; a directory that is merely named like
+one gets no place ahead of the copy. codex and generic leaves are never changed.</p>
+<p><strong>The cost.</strong> One program on the host, the copy, may create user namespaces
+under an unconfined profile. That is what the stock restriction exists to
+limit: anyone who can run that path can use the kernel's user-namespace
+surface. <code>/usr/bin/bwrap</code> and every other program keep Ubuntu's restriction.
+The alternative, <code>sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0</code>,
+lifts the restriction for every program on the host. Both are your decision,
+not the harness's.</p>
 <h4 id="letting-the-reviewer-settle-prior-art-mechanically-opt-in">Letting the reviewer settle prior art mechanically (opt-in)</h4>
 <p>The reviewer's prior-art check (<code>T4</code> contribution / <code>T5</code> judgment) spans
 merged history <em>and</em> the <strong>closed/rejected-PR corpus</strong>. Merged history is

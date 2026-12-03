@@ -115,6 +115,11 @@ real answers.</p>
 <td><a href="/guide/01-render-and-integrate.html#1d-install--doctor-verify-the-toolchain">01</a></td>
 </tr>
 <tr>
+<td><code>make sandbox-install</code> / <code>make sandbox-uninstall</code></td>
+<td>Opt-in, needs <code>sudo</code>: runs <code>scripts/install-leaf-sandbox.sh</code> (<code>--uninstall</code>), which lets Claude Code's leaf sandbox start on a host whose AppArmor restricts user namespaces (Ubuntu 24.04 and later). It installs a <code>bwrap</code> copy with an AppArmor <code>userns</code> grant for that one path; a failed run puts the host back as it was. <code>scripts/install-leaf-sandbox.sh --print</code> shows every file it would install, without root. <code>make install</code> never runs it.</td>
+<td><a href="/guide/05-check.html#the-leaf-sandbox">05</a></td>
+</tr>
+<tr>
 <td><code>make setup</code></td>
 <td>One-time, Claude leaves only: writes the gitignored <code>.claude/settings.local.json</code> granting the interactive leaves read of the sibling workspace and <code>/tmp</code>, so they don't prompt per file. Permissions, not trust — the first interactive <code>pdca flow</code> still asks once to trust the project.</td>
 <td><a href="/guide/01-render-and-integrate.html#make-setup--grant-the-interactive-claude-leaves-workspace-read">01</a></td>
@@ -495,7 +500,12 @@ and revert need it);</li>
 <li>the tracker <code>notes_cmd</code>'s tool resolvable;</li>
 <li>the leaf sandbox's dependencies (<code>bubblewrap</code>, <code>socat</code>) when a bounded
 <code>[leaves.sandbox]</code> exemption will be seeded — REQUIRED, because a sandbox
-that cannot start does not fail, it silently does not confine.</li>
+that cannot start does not fail, it silently does not confine. Both are
+looked up on the <code>PATH</code> a claude leaf gets, which puts the
+<code>make sandbox-install</code> copy of <code>bwrap</code> first when it is trusted. On Linux,
+with a <code>bwrap</code> there, the same section adds <code>nested user namespaces (bwrap)</code>, REQUIRED: whether the <code>bwrap</code> a claude leaf resolves on its <code>PATH</code>
+can create the nested user namespace the sandbox needs. <code>MISSING</code> names
+<code>make sandbox-install</code> (<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</li>
 </ul>
 <p><strong>Rows you declare</strong>, one <code>[[doctor.checks]]</code> table each:</p>
 <table>

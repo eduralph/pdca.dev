@@ -1037,9 +1037,11 @@ and later it includes the stock <code>/usr/bin/bwrap</code>: with
 runs what it starts under <code>unpriv_bwrap</code>, which denies every capability. Claude
 Code's seccomp helper needs a capability inside a <em>nested</em> namespace, so every
 sandboxed Bash call fails with <code>apply-seccomp: write /proc/self/setgroups … Permission denied</code>. A local AppArmor override cannot loosen that <code>deny</code>.</p>
-<p><code>pdca doctor</code> reports it before a run. Under <code>== leaf sandbox ==</code> it looks up
-<code>bwrap</code> and <code>socat</code> on the <code>PATH</code> a claude leaf gets, the installed copy below
-included. On Linux, with a <code>bwrap</code> there, the REQUIRED row <code>nested user namespaces (bwrap)</code> runs <code>&lt;bwrap&gt; --ro-bind / / --dev /dev --proc /proc --unshare-user unshare --user --map-root-user true</code> with the <code>bwrap</code> that leaf
+<p><code>pdca doctor</code> reports it before a run. It prints <code>== leaf sandbox ==</code> for
+every claude Check leaf the harness confines, whether or not <code>[leaves.sandbox]</code>
+sets anything, and for a claude plan reviewer. There it looks up <code>bwrap</code> and
+<code>socat</code> on the <code>PATH</code> a claude leaf gets, the installed copy below included.
+On Linux, with a <code>bwrap</code> there, the REQUIRED row <code>nested user namespaces (bwrap)</code> runs <code>&lt;bwrap&gt; --ro-bind / / --dev /dev --proc /proc --unshare-user unshare --user --map-root-user true</code> with the <code>bwrap</code> that leaf
 would run. <code>MISSING</code> names the fix:</p>
 <pre><code class="language-bash">scripts/install-leaf-sandbox.sh --print   # every file it would install, with contents; no root
 make sandbox-install                      # runs sudo scripts/install-leaf-sandbox.sh
@@ -1292,6 +1294,30 @@ Read them together:</p>
 keep, since it frees the network for every command the leaf writes. Naming a
 command therefore never implies the network grant; you opt into each
 explicitly.</p>
+<p><strong><code>pdca doctor</code> shows each leaf's posture before a run.</strong> Under
+<code>== reviewer sandbox posture ==</code> it prints one
+<code>reviewer sandbox posture (&lt;role&gt;)</code> row per command-mode reviewer,
+<code>[[leaves.advisory]]</code> and <code>[[leaves.plan_advisory]]</code> leaf, judged the way the
+run will spawn it. <code>OK</code> means the leaf is confined to
+<a href="#the-seeded-policy-denies-credential-reads">the seeded policy</a>, with its
+named-minimum deny and its credential variables unset, and nothing widens it:
+a claude Check leaf with no <code>unsandboxed_commands</code>, or a claude plan reviewer.
+Your domain grants (<code>allowedDomains</code>, <code>allowLocalBinding</code>) do not count
+against it. Anything weaker is a REQUIRED <code>MISSING</code> that names what is weaker:
+either row of the table above, or a codex, gemini or other leaf the harness
+does not confine, which has no read deny at all. If you accept that, record
+why, once for the instance:</p>
+<pre><code class="language-toml">[leaves.sandbox]
+posture_reason = &quot;Docker conformance gate needs the socket; see ADR-0007&quot;
+</code></pre>
+<p>The row is then a <code>WARN</code> quoting your reason, and <code>pdca doctor --strict</code> still
+fails on it: a recorded reason accepts a weaker sandbox, it does not make it
+OK. A non-string or blank <code>posture_reason</code> counts as absent, with a <code>config:</code>
+line on stderr. A leaf the harness will not spawn stays <code>MISSING</code> whatever
+the reason says. So does a claude plan reviewer while the flow's environment
+sets <code>CLAUDE_CODE_RESTRICTED</code> or <code>NODE_OPTIONS</code>, the two variables that refuse
+a Check leaf (<a href="#the-leaf-sandbox">the trust boundary</a>): the plan runner still
+spawns it, and its seed does not hold there. Unset the variable for the flow.</p>
 <p>Both are moot against a <strong>root-owned</strong> daemon, mind: anything that can talk to
 that socket can start a container with <code>-v /:/host</code>, so the filesystem
 confinement codex retains buys little there. The rootless hardening above is

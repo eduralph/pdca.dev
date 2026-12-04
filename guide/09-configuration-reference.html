@@ -60,7 +60,7 @@ it.</p>
 after <code>[driver.sizing]</code> lands in the sub-table and is silently ignored, so new
 <code>[driver]</code> keys go above the sub-tables. The rendered file keeps <code>size_guard</code>
 last among the bare keys for that reason.</li>
-<li><strong>A table may be declared once.</strong> <code>[leaves.sandbox]</code> takes both of its keys
+<li><strong>A table may be declared once.</strong> <code>[leaves.sandbox]</code> takes all of its keys
 under one header; a second header makes <code>tomllib</code> refuse the file and every
 command exits 2 (<a href="/guide/11-troubleshooting.html">11</a>).</li>
 <li><strong>Booleans are unquoted.</strong> <code>dependency_halt = &quot;true&quot;</code> and
@@ -533,8 +533,8 @@ default). Keys every leaf table takes:</p>
 </tr>
 <tr>
 <td><code>[leaves.sandbox]</code></td>
-<td><code>unsandboxed_commands</code> (claude), <code>network_access</code> (codex)</td>
-<td>What a Check leaf may reach outside its sandbox: named commands for a Claude leaf, the whole socket layer for a Codex leaf. One table, both keys (<a href="/guide/05-check.html#docker-backed-conformance-gates-opt-in">05</a>).</td>
+<td><code>unsandboxed_commands</code> (claude), <code>network_access</code> (codex), <code>posture_reason</code></td>
+<td>What a Check leaf may reach outside its sandbox: named commands for a Claude leaf, the whole socket layer for a Codex leaf. <code>posture_reason</code> records why you accept a reviewer sandbox weaker than the harness's own; <code>pdca doctor</code> then shows that leaf's required posture row as a warning (<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>). One table, all keys (<a href="/guide/05-check.html#docker-backed-conformance-gates-opt-in">05</a>).</td>
 </tr>
 </tbody>
 </table>

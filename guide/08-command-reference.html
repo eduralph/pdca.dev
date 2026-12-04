@@ -498,10 +498,16 @@ are found) — the builder's family is REQUIRED, the others optional;</li>
 and revert need it);</li>
 <li>the bundle root writable, and free space where the harness cuts worktrees;</li>
 <li>the tracker <code>notes_cmd</code>'s tool resolvable;</li>
-<li>the leaf sandbox's dependencies (<code>bubblewrap</code>, <code>socat</code>) when a bounded
-<code>[leaves.sandbox]</code> exemption will be seeded — REQUIRED, because a sandbox
-that cannot start does not fail, it silently does not confine. Both are
-looked up on the <code>PATH</code> a claude leaf gets, which puts the
+<li>one <code>reviewer sandbox posture (&lt;role&gt;)</code> row per command-mode reviewer,
+advisory and plan advisory, judged as the run will spawn it: <code>OK</code> when the
+harness confines it and nothing widens it, otherwise REQUIRED <code>MISSING</code>
+naming what is weaker, or <code>WARN</code> once <code>[leaves.sandbox] posture_reason</code>
+records why (<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>);</li>
+<li>the leaf sandbox's dependencies (<code>bubblewrap</code>, <code>socat</code>) when a run will seed
+a sandbox that must start — every claude Check leaf the harness confines, a
+claude plan reviewer, a bounded <code>[leaves.sandbox]</code> exemption — REQUIRED,
+because without them that sandbox cannot start and the leaf refuses to run.
+Both are looked up on the <code>PATH</code> a claude leaf gets, which puts the
 <code>make sandbox-install</code> copy of <code>bwrap</code> first when it is trusted. On Linux,
 with a <code>bwrap</code> there, the same section adds <code>nested user namespaces (bwrap)</code>, REQUIRED: whether the <code>bwrap</code> a claude leaf resolves on its <code>PATH</code>
 can create the nested user namespace the sandbox needs. <code>MISSING</code> names
@@ -570,12 +576,13 @@ or unauthenticated <code>gh</code> aborts before any write. Covered in:
 <h3 id="pdca-sweep--reclaim-the-harnesss-worktree-footprint"><code>pdca sweep</code> — reclaim the harness's worktree footprint</h3>
 <pre><code>usage: pdca sweep [-h] [--remove] [--dry-run]
 </code></pre>
-<p>Cleans the harness's own lane, integration and overflow worktrees — never
-bundle artifacts, never the primary checkout. Default: strip build state and
-keep the checkouts warm; <code>--remove</code> deletes the lane worktrees too (Do and
-<code>try</code> recreate them on demand); <code>--dry-run</code> reports only. Runs automatically at
-the publish/freeze boundary per <code>[driver].sweep_worktrees</code>; the manual command
-works even when that is <code>&quot;off&quot;</code>. Exit 0. Covered in:
+<p>Cleans the harness's own lane, integration and overflow worktrees, and removes
+the publisher copies a killed driver, or a removal that stopped partway, left
+behind — never bundle artifacts, never the primary checkout. Default: strip
+build state and keep the checkouts warm; <code>--remove</code> deletes the lane worktrees
+too (Do and <code>try</code> recreate them on demand); <code>--dry-run</code> reports only. Runs
+automatically at the publish/freeze boundary per <code>[driver].sweep_worktrees</code>; the
+manual command works even when that is <code>&quot;off&quot;</code>. Exit 0. Covered in:
 <a href="/guide/07-crosscutting.html#housekeeping-sweep--cleanup">07</a>.</p>
 <h2 id="environment-variables">Environment variables</h2>
 <p>Two groups. The first you may set to override <code>pdca.toml</code> for one run; the

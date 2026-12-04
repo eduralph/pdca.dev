@@ -1245,8 +1245,9 @@ file), and its PR opened against <code>main</code>, stacked on #885.</p>
 other is tracker sync — and neither should run mid-flow (both can race a live
 session):</p>
 <p><strong><code>pdca sweep</code></strong> reclaims the harness's <em>own</em> worktree/build footprint — lane
-worktrees, integration worktrees, orphaned overflow trees — never bundle
-artifacts, never the primary checkout. It runs automatically at the
+worktrees, integration worktrees, orphaned overflow trees, and the publisher's
+copies left by a driver that was killed while it built one or while the publisher
+ran — never bundle artifacts, never the primary checkout. It runs automatically at the
 publish/freeze boundary (once a run's waves complete) and on demand:</p>
 <pre><code class="language-bash">pdca sweep             # per [driver].sweep_worktrees
 pdca sweep --dry-run    # report what would be reclaimed, touch nothing
@@ -1254,13 +1255,24 @@ pdca sweep --remove     # remove lane worktrees too, not just their build state
 </code></pre>
 <p><code>[driver].sweep_worktrees</code> sets the automatic behaviour: <code>&quot;clean&quot;</code> (default —
 strip build state via <code>git clean -fdxq</code> + <code>reset --hard</code>, keep the checkouts
-warm; remove integration/overflow trees outright since they never get reused
-anyway), <code>&quot;remove&quot;</code> (lane worktrees go too — Do / <code>pdca try</code> recreate on
-demand), or <code>&quot;off&quot;</code> (never sweep automatically; <code>pdca sweep</code> still works
-explicitly). This exists because it's a real failure mode, not a hypothetical
-one: a long-running instance let its lane build dirs (<code>target/</code>, <code>node_modules/</code>,
-…) accumulate past 200 GB, and <em>gating</em> gates started false-redding with <code>Disk quota exceeded</code> — an environment fault that read, at first, like a real
-regression in the patch.</p>
+warm; remove integration/overflow trees and leftover publisher copies outright
+since they never get reused anyway), <code>&quot;remove&quot;</code> (lane worktrees go too — Do /
+<code>pdca try</code> recreate on demand), or <code>&quot;off&quot;</code> (never sweep automatically; <code>pdca sweep</code> still works explicitly). This exists because it's a real failure mode,
+not a hypothetical one: a long-running instance let its lane build dirs
+(<code>target/</code>, <code>node_modules/</code>, …) accumulate past 200 GB, and <em>gating</em> gates
+started false-redding with <code>Disk quota exceeded</code> — an environment fault that
+read, at first, like a real regression in the patch.</p>
+<p>A publisher copy (<code>&lt;checkout&gt;.pdca-publish-&lt;pid&gt;-*</code>, the directory holding the
+clone the publisher leaf reads, <a href="/guide/03-plan.html#stop-discipline">03</a>) is removed by
+the run that made it, even on Ctrl-C. Only a driver killed outright leaves one
+behind, even halfway through the clone, or a removal that stops partway (a file
+another process holds open on Windows), which the driver reports on stderr. The
+sweep removes it once that driver's pid has exited, and only if it holds the
+marker file the driver writes there before it clones and removes last, or is
+empty (the driver died before it wrote the marker, so there is nothing to lose).
+A directory that merely has a matching name, or a symlink, is left alone, and so
+is one whose driver is still running. A sweep that can't remove all of one says
+so, and the next sweep tries again.</p>
 <p><strong><code>pdca cleanup</code></strong> reconciles bundle state against the <strong>issue tracker</strong> instead
 — a different drift entirely: an issue closed by decision in-thread while its
 bundle still sits pending, a bundle frozen <code>COMPLETE</code> while its issue stays

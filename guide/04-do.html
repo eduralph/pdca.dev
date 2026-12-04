@@ -308,13 +308,187 @@ base, not the host's primary checkout — so a cycle never leaves the live check
 dirty or collides with your own work there. The harness creates/resets it per cycle
 (per lane slot) and exposes its path as <strong><code>$PDCA_WORKTREE</code></strong>: the builder is granted
 access to it automatically, and bundle-scoped gate commands target it too. On by
-default (<code>[driver].worktree</code>); best-effort — a target that isn't a worktree-capable
-git checkout falls back to editing in place. (This isolation is what publish's
+default (<code>[driver].worktree</code>). A target that isn't a worktree-capable git checkout
+(or <code>worktree = false</code>) falls back to editing the <strong>target checkout</strong> in place —
+never the harness instance (see below). (This isolation is what publish's
 stash/restore worked around before; with it, serial cycles get the same clean-tree
 guarantee lanes already had.) For Wyrd the worktrees sit beside the primary
 checkout as <code>wyrd.pdca-wt-l0</code> … <code>l2</code>, one per lane, and <code>engine/xtask.sh</code> runs
 <code>cargo xtask ci</code> inside whichever one <code>$PDCA_WORKTREE</code> names — so the gate tests
 the same tree the builder edited.</p>
+<p><strong>The tree the builder edits (#1029).</strong> A command builder edits exactly one source tree,
+decided before it starts:</p>
+<ul>
+<li>
+<p><strong>With a worktree:</strong> the lane worktree. A codex, gemini or generic builder runs in it
+(its cwd); a claude builder still runs from the harness root and is granted the
+worktree with <code>--add-dir</code> (#1030 moves it out of the root).</p>
+</li>
+<li>
+<p><strong>With no worktree by design</strong> — <code>worktree = false</code>, or a target that is no git
+checkout: the brief's target checkout (<code>[publisher.checkouts]</code>, else
+<code>&lt;root&gt;/../&lt;repo&gt;</code>), edited in place, git checkout or not. It must be an existing
+directory that neither lies inside the instance root, the bundle root, the bundle or
+the <code>.pdca-do</code> output directories, nor holds any of them. A non-claude builder runs in
+it; a claude builder is granted it with <code>--add-dir</code>, and the prompt names it.</p>
+</li>
+<li>
+<p><strong>Refused before launch</strong>, for every family, with a line saying what to fix:</p>
+<ul>
+<li>a brief with no <code>Repo + branch target</code>. Such a bundle used to edit in place at the
+instance root, where a builder could rewrite any bundle under <code>results/</code>; now it
+refuses. Add the field;</li>
+<li>a target checkout that does not exist here (clone it), or that lies inside the
+instance (clone it outside);</li>
+<li>a target checkout that <strong>holds the instance</strong> — an instance inside the repository
+it works on (the monorepo layout), with a worktree or without: the driver's git on
+that checkout (publish's stash, an <code>update-ref</code>) rewrites the instance's own files.
+Move the instance out of it;</li>
+<li><strong>an isolation failure:</strong> worktree isolation is on and the target is a
+worktree-capable git checkout, but <code>worktree.ensure</code> made no worktree (the lane could
+not be reset, cleaned or added — the <code>worktree:</code> line says which — or it raised). Do
+never falls back to the operator's checkout, as #235 already refused for a base ref
+that does not resolve.</li>
+</ul>
+<p>A Do refused before launch counts no attempt in <code>loop-telemetry.json</code>.</p>
+</li>
+</ul>
+<p>A builder whose family has no sandbox mechanism (<code>generic</code>, <code>other</code>, any unknown name)
+prints one line per Do containing <code>ran unconfined</code> and its family's name.</p>
+<p><strong>The target's git metadata (#1029).</strong> A lane's git metadata lives under the <em>primary</em>
+checkout's <code>.git</code> (<code>&lt;common&gt;/worktrees/&lt;lane&gt;/</code>), outside the lane, and the driver runs
+git there next with its own rights. So what tells git where a repository is gets checked,
+never read whole (a link file over 4 KiB, or a <code>config.worktree</code> over 64 KiB, is not
+git's) and never followed through a symbolic link:</p>
+<ul>
+<li>
+<p><strong>Before Do</strong>, before <code>worktree.ensure</code> runs any git, Do refuses while the target's git
+metadata holds:</p>
+<ul>
+<li>a <code>&lt;common&gt;/commondir</code> (git never writes one there);</li>
+<li>a <code>worktrees/*</code> entry — any worktree's, not only the lane's — whose <code>commondir</code> leads
+anywhere but this repository's common dir (<code>../..</code>, what <code>git worktree add</code> writes, or
+another spelling of the same directory, such as its absolute path), or whose <code>gitdir</code>
+is unreadable, larger than the cap, or names an existing tree whose <code>.git</code> does not
+name that entry back;</li>
+<li>the main checkout's own <code>&lt;common&gt;/config.worktree</code> with a <code>core.worktree</code> that leads
+anywhere but the target checkout itself (read as git reads it, relative to the git
+dir), or that cannot be read as plain settings — a setting on a header's line, a value
+continued on the next line, a quoted or commented <code>core.worktree</code>, a file over the cap.
+Git applies it in the target checkout, where the driver, publish and a person run git;</li>
+<li>a symbolic link on any of those paths, a <code>worktrees/</code> it cannot list (never read as
+empty), or a check that cannot finish.</li>
+</ul>
+<p>This first check leaves the lane itself out: whoever holds the lane lock may be part-way
+through making or removing it. Once Do holds that lock, right before <code>worktree.ensure</code>,
+the same check runs again — what it read before waiting can be stale — with the lane's
+own state as well: a lane <code>.git</code> that does not lead to its own entry and back, a lane
+entry with no <code>commondir</code> (git would read the entry itself as the repository), or a lane
+<code>config.worktree</code> whose <code>core.worktree</code> leads anywhere but the lane (git never copies
+that key into an entry it adds) or that cannot be read as plain settings.</p>
+<p>Git's own states pass: an entry with no <code>commondir</code> yet (<code>git worktree add</code> under way, or
+<code>remove</code> part-way) and a <code>gitdir</code> naming nothing that exists (a worktree whose tree was
+deleted; <code>git worktree prune</code> clears it). A refusal names each file and how to fix it: a
+<code>commondir</code> takes <code>../..</code> again; a <code>gitdir</code> is fixed by <code>git worktree repair &lt;that worktree&gt;</code> from the main checkout (or <code>git worktree prune</code> once that worktree is gone);
+the main checkout's <code>config.worktree</code> loses its <code>core.worktree</code>
+(<code>git config --file &lt;it&gt; --unset-all core.worktree</code>) or is written plainly; a broken lane
+is removed with <code>git worktree remove --force</code>, and the next Do makes it again.</p>
+</li>
+<li>
+<p><strong>Just before launch</strong> the same files are recorded by the same rule, with the lane's own
+<code>.git</code> and the main checkout's <code>config.worktree</code>.</p>
+</li>
+<li>
+<p><strong>After the builder stops</strong>, however it ended, and before copy-in. Only what git itself
+never does counts, so another lane's or a person's git meanwhile is neither undone nor
+refused, and nothing is written into an entry git is adding or removing:</p>
+<ul>
+<li>the lane's <code>.git</code>, and its own entry's <code>commondir</code> and <code>gitdir</code>, must read as
+recorded, and its entry must still be there (git finds no repository in the lane
+without it, and nothing can put it back);</li>
+<li>every other entry's <code>commondir</code> must still lead to this repository, as before Do; a
+new entry's must read exactly <code>../..</code>. A missing one is git's <code>worktree add</code> (a new
+entry) or <code>remove</code> / <code>prune</code> (its tree is gone first) under way;</li>
+<li>a <code>gitdir</code> may change only as git changes it: to a tree that names it back
+(<code>git worktree move</code>, <code>repair</code>, an <code>add</code> finishing), or — for a new entry — to a tree
+not written yet. A recorded one sent anywhere else, or deleted while its tree is still
+there, is put back; a new one naming an existing tree that does not name it back is
+named and left as it is;</li>
+<li>a <code>config.worktree</code> recorded as unreadable or oversized must still be that same file.
+Any other — the main checkout's own and every entry's — may change only to settings
+git itself would leave there, judged against what was read at launch: none, or the
+ones it held at launch; the <code>sparseCheckout</code> / <code>sparseCheckoutCone</code> / <code>index.sparse</code>
+settings <code>git sparse-checkout</code> writes may differ. Another worktree's entry, which
+<code>git worktree add</code> may have filled, may also hold any worktree's <code>config.worktree</code> as
+it read at launch and as <code>git worktree add</code> run there copies it (without
+<code>core.worktree</code> or a true <code>core.bare</code>). So another lane's <code>git sparse-checkout</code>, or a
+<code>git worktree add</code> copying the settings of the worktree it ran in, is left alone, and
+a builder that writes the same <code>core.worktree</code> into the main checkout's file and the
+lane's gets no pass for either. Any other change is put back in the lane's own entry;
+in the main checkout's file or another worktree's it is named and left as it is, since
+a <code>git config --worktree</code> there may be its owner's — and one in the main checkout's
+file that moves its work tree holds the next Do, as above.</li>
+</ul>
+<p>Anything else is put back (or removed) and copy-in is refused, naming the files; a
+<code>worktrees/</code> that cannot be listed refuses copy-in too. One that could not be put back is
+named; move it out by hand before the next Do.</p>
+</li>
+</ul>
+<p><strong>Symbolic links there are not supported.</strong> Git never makes one on those paths. A link
+found there refuses Do (before launch) or copy-in (after), naming the link; a worktree you
+added through a linked directory must be re-created from its real path with
+<code>git worktree add</code>. A link in a directory this user neither owns nor can write (macOS's
+<code>/var</code> in a root-owned <code>/</code>) cannot be the builder's and is followed; on a host with no
+POSIX owner to compare (Windows), every link counts.</p>
+<p><strong>The driver's own lane git runs no hook, in no other work tree (#1029).</strong> Every git
+<code>worktree._git</code> runs — <code>fetch</code>, <code>worktree add</code> / <code>remove</code> / <code>prune</code> in the primary
+checkout, <code>reset --hard</code>, <code>clean</code> and <code>apply</code> in a lane, the pinned and overflow worktrees,
+and the end-of-flow sweep's <code>clean</code> / <code>reset --hard</code> of each lane (<code>pdca sweep</code>) — is told
+<code>-c core.hooksPath=/dev/null -c core.fsmonitor=</code>. A relative <code>core.hooksPath</code> (husky's
+<code>.husky/_</code>) or <code>core.fsmonitor</code> resolves inside the worktree git runs in, and a lane is the
+tree a builder writes, so a planted <code>post-index-change</code>, <code>post-checkout</code>,
+<code>reference-transaction</code> or fsmonitor script would otherwise run as the driver. That holds
+for the primary checkout too: a lane shares its common dir and config. Git LFS content
+still arrives — its smudge runs through <code>filter.lfs.*</code>, which is no hook — but LFS's own
+<code>post-checkout</code> does not run in a driver-made worktree, so lockable files there are not
+made read-only. Each of those git commands is also told the tree it runs in is its work
+tree (<code>--work-tree</code>), which overrides any <code>core.worktree</code>: with <code>extensions.worktreeConfig</code>
+on, a <code>core.worktree</code> in the common dir's <code>config</code> moves every worktree's work tree, and
+the lane's <code>reset --hard</code> / <code>clean -ffdxq</code> would otherwise wipe whatever directory a
+builder named there.</p>
+<p><strong>What this does not cover.</strong></p>
+<ul>
+<li>Writes through the git common dir still reach the primary checkout: the builder
+commits, stashes and fetches into the same objects and refs.</li>
+<li>A builder running in another lane at the same time can write these files too, and
+the lane lock does not stop it: between the last check and the git <code>worktree.ensure</code>
+runs (its <code>fetch</code> included) it can still plant a redirect. Its own Do's check flags
+that once it stops and refuses its copy-in, but this Do's git may have followed it by
+then.</li>
+<li>The common dir's own <code>config</code> (and <code>info/attributes</code>, and any file a config includes)
+is not checked here, and a builder can write it. It can name a command, and it can move
+a work tree:
+<ul>
+<li>A command set there is not a hook, so the driver's git runs it, <code>worktree._git</code>
+included: a <code>filter.&lt;driver&gt;.smudge</code> or <code>process</code> (with an attribute naming that
+driver) when <code>reset --hard</code> checks files out, a <code>core.sshCommand</code> when <code>fetch</code> reaches
+an ssh remote. Only hooks and fsmonitor are neutralised.</li>
+<li>A <code>core.worktree</code> there (with <code>extensions.worktreeConfig</code> set in the same file) sends
+every worktree's git to another directory with no command run at all.
+<code>worktree._git</code> is not moved (<code>--work-tree</code>), but any other git run in the lane or the
+primary checkout is: a gate's own git (<code>git apply</code> in <code>$PDCA_WORKTREE</code>), publish's
+stash, a person's <code>git status</code>. Its <code>reset</code> or <code>clean</code> then works on that directory.
+(One in the main checkout's <code>config.worktree</code> is checked, as above: the check after
+the builder names it, and Do holds until it is taken out — but publish and a person's
+git in the primary checkout are not held.)</li>
+</ul>
+</li>
+<li>The driver's git calls that do not go through <code>worktree._git</code> still honour a planted
+hook, <code>core.fsmonitor</code> or <code>core.worktree</code>: publish's <code>_stash_worktree</code> /
+<code>_restore_worktree</code>, the driver's other raw <code>git</code> calls in <code>leaves.py</code> (including the
+sandbox seeding) and <code>integrate.py</code>. A follow-up routes them all through one hardened
+helper.</li>
+</ul>
 <h3 id="the-harness-checkout-is-not-isolated--dont-do-git-maintenance-under-a-live-flow-issue-130">The harness checkout is not isolated — don't do git maintenance under a live flow (issue #130)</h3>
 <p>Worktree isolation protects the <strong>target</strong> repo. It does <strong>not</strong> protect the
 <strong>harness checkout</strong> — the repo that holds <code>results/issue_&lt;id&gt;/</code> bundle state <em>and</em>
@@ -406,9 +580,20 @@ are unchanged.</p>
 <p><strong>What this does not cover yet.</strong> These checks guard only the bundle being built, only up
 to the moment the builder stops, and only while the driver can still list and change that
 bundle. They do not confine the builder (#977 does), and they do not look at any other
-bundle. Until #977:</p>
+bundle.</p>
+<p>#977 lands in four parts. The first (#1029) closes the in-place fallback for every family
+but claude: with no worktree, no codex, gemini or generic builder runs at the instance root
+any more — each runs in the target checkout instead, and a claude builder is granted that
+checkout but still runs from the root until #1030 — and an isolation failure never falls
+back to the operator's checkout
+(<a href="#isolated-in-a-worktree-issue-94">The tree the builder edits</a>). It also guards
+the lane's git metadata and the driver's own lane git, and makes every builder with no
+sandbox mechanism say so. It confines no builder itself. Until the other three land —
+#1030 (the claude builder runs outside the instance root under a seeded sandbox), #1031
+(codex) and #1032 (gemini) count a builder as confined only when its sandbox is on:</p>
 <ul>
-<li>An unconfined builder can still write into the bundle. The checks above are the guard.</li>
+<li>An unconfined builder can still write into the bundle. The checks above are the guard.
+A claude builder still runs from the instance root (#1030 moves it).</li>
 <li>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
 accepted <code>SUMMARY.md</code>) into ANOTHER bundle. That bundle then reads <code>COMPLETE</code> and is
 never built again, so its own checks never run. #977 closes this for a confined

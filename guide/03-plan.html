@@ -578,25 +578,63 @@ refuses every protocol by name. Not the network, so it can't send a login from
 repository on this disk; and no remote helper under any name (<code>ext::…</code>,
 <code>&lt;name&gt;::…</code>, <code>remote.&lt;name&gt;.vcs</code>). The one name an empty list lets through is the
 empty one (<code>::&lt;address&gt;</code>), for which git looks for a program <code>git-remote-</code> that git
-doesn't ship;</li>
+doesn't ship. The driver builds the copy below with local paths allowed, before the
+leaf starts;</li>
+<li>the leaf isn't handed the target checkout, whose <code>origin</code> the driver pushes to.
+<code>$PDCA_TARGET</code> is a throwaway clone of it, made beside it, with no remote: the commit
+publish will build the fix on, as the checkout last fetched it, with <code>patch.diff</code>
+applied uncommitted on top and nothing staged. Plain <code>git diff</code> (<code>--stat</code> too) shows
+all of it: the files it adds or renames too, and a submodule it adds or bumps, at the
+patch's commit. The copy holds none of a submodule's own objects, so in its place
+stands a repository that holds only the name of that commit, and the copy's config
+tells <code>git diff</code> and <code>git status</code> not to look inside it. The clone's objects are
+copied, not hardlinked, so a change made to a file in the copy never lands on the
+checkout's. Nothing is fetched to build it, and publish fetches again before it
+commits, so the copy can be behind the commit the PR is built on. The copy of a shallow
+checkout is grafted where the checkout is; a partial clone missing any file of that
+commit gets no copy. With no copy (no patch, no checkout, no base to cut from, no git
+on the leaf's <code>PATH</code>, a base that does not resolve, a checkout git can't read, a patch
+that does not apply, a partial clone missing a file) <code>$PDCA_TARGET</code> is unset and the
+leaf gets no target at all, never the real checkout; every case but the first two
+prints one line on stderr naming the base, and what git said if it said anything. The
+clone sits in its own directory, <code>&lt;checkout&gt;.pdca-publish-&lt;pid&gt;-*</code>, and the driver
+writes a marker file there before it clones. The driver removes that directory when the
+leaf returns, and also on Ctrl-C, whether that comes while it builds the copy or during
+the session: the clone first, made writable where it is read-only, and the marker
+last. A file that has another name elsewhere (a hard link the leaf made) is never made
+writable, since the change would land on that other file too. If something in it
+won't go (a file another process holds open on Windows), one line on stderr says so,
+and the marker stays with what is left. A driver killed outright (SIGKILL, a closed
+terminal) can't remove the directory, even halfway through the clone;
+<a href="/guide/08-command-reference.html#pdca-sweep--reclaim-the-harnesss-worktree-footprint"><code>pdca sweep</code></a>
+removes a marked one once that pid has exited. This takes the push-capable remote out
+of what the leaf is handed. It doesn't stop the leaf from reaching the real checkout by
+its path: see 6 below;</li>
 <li>on a git older than 2.32, which ignores <code>GIT_CONFIG_GLOBAL</code> and <code>GIT_CONFIG_SYSTEM</code> and
 so would still read your <code>~/.gitconfig</code> and its credential helper, the leaf is not
-started at all. The git checked is the one the leaf's shell runs for <code>git</code> on the
-<code>PATH</code> the leaf is handed, with a relative entry read from the instance root, where
-the leaf starts: the first file named <code>git</code>. On Windows it is two: the first <code>git</code>
-with an extension from <code>PATHEXT</code> (<code>git.exe</code>, <code>git.cmd</code>), as cmd and PowerShell find
-it, and the first <code>git</code> or <code>git.exe</code>, as Git Bash finds it. Any other host whose
-environment has a <code>PATHEXT</code> (a Cygwin or MSYS2 Python) checks those two as well.
-Without a <code>PATHEXT</code> no shell runs a <code>git.exe</code> for <code>git</code>, so none is checked (WSL puts
-Windows' own <code>git.exe</code> on the <code>PATH</code>). Each git is asked its version from the
-instance root, with the whole environment the leaf is handed, the keys above
-included, so a wrapper or version-manager shim answers as it would answer the leaf. A
-model CLI that rebuilds <code>PATH</code> for its own shell (from your shell profile, say) can
-still reach a git this never asked. A <code>git --version</code> that fails, or prints anything
-but git's own one line (<code>git version 2.53.0</code>, <code>git version 2.39.5 (Apple Git-154)</code>),
-counts as too old. One line on stderr names that git. Publish then stops with the two
-texts missing: upgrade git, or write <code>commit-msg.txt</code> and <code>pr-description.md</code> yourself
-and publish again. With no git on <code>PATH</code> the leaf starts.</li>
+started at all, and its copy is not built either: the driver's own clone and checkout
+for it would read your config and run your hooks too. The git checked is the one the
+leaf's shell runs for <code>git</code> on the <code>PATH</code> the leaf is handed, with a relative entry
+read from the instance root, where the leaf starts: the first file named <code>git</code>. On
+Windows it is two: the first <code>git</code> with an extension from <code>PATHEXT</code> (<code>git.exe</code>,
+<code>git.cmd</code>), as cmd and PowerShell find it, and the first <code>git</code> or <code>git.exe</code>, as Git
+Bash finds it. Any other host whose environment has a <code>PATHEXT</code> (a Cygwin or MSYS2
+Python) checks those two as well. Without a <code>PATHEXT</code> no shell runs a <code>git.exe</code> for
+<code>git</code>, so none is checked (WSL puts Windows' own <code>git.exe</code> on the <code>PATH</code>). Each git is
+asked its version from the instance root, with the whole environment the leaf is
+handed, the keys above included, so a wrapper or version-manager shim answers as it
+would answer the leaf. The one key it is asked without is <code>$PDCA_TARGET</code>, which names
+the copy, so it is set only once the check has passed. The driver then builds the copy
+with a git it just asked (on Windows, the <code>git.exe</code>), run by its full path from the
+instance root, with <code>git -C</code> naming the checkout or the copy. So neither a relative
+<code>PATH</code> entry nor a version manager's shim that picks git by directory can hand a step
+there another git, the checkout's own or one the patch adds. A model CLI that rebuilds
+<code>PATH</code> for its own shell (from your shell profile, say) can still reach a git this
+never asked. A <code>git --version</code> that fails, or prints anything but git's own one line
+(<code>git version 2.53.0</code>, <code>git version 2.39.5 (Apple Git-154)</code>), counts as too old. One
+line on stderr names that git. Publish then stops with the two texts missing: upgrade
+git, or write <code>commit-msg.txt</code> and <code>pr-description.md</code> yourself and publish again.
+With no git on <code>PATH</code> the leaf starts.</li>
 </ul>
 <p>This takes forge and git credentials out of the leaf's default reach. It stops a
 confused model and raises the bar for an injected one, but it is not a sandbox. What
@@ -622,24 +660,30 @@ to keyring credential storage, for one. The default stores are files
 (<code>~/.claude/.credentials.json</code>, <code>~/.codex/auth.json</code>) and are not affected. Such a
 publisher can't log in and writes no texts; publish then stops with the two texts
 missing. For the publisher, keep the model CLI's login in its file.</li>
-<li>Planted config. Local git needs no transport, so &quot;no transport&quot; does not protect the
-target checkout. The leaf can still write <code>core.fsmonitor</code>, <code>core.hooksPath</code> or a hook
-into the checkout it is granted (<code>git -C &lt;checkout&gt; config …</code>), and publish's own git
-calls afterwards run that code with the driver's credential. Hardening those calls is
-a separate change.</li>
+<li>Planted config. The leaf is granted the copy, not the checkout, but it keeps Bash, so
+it can still reach the real checkout by its path (the copy is named after it). Local
+git needs no transport, so neither &quot;no transport&quot; nor the copy protects the target
+checkout: the leaf can still write <code>core.fsmonitor</code>, <code>core.hooksPath</code> or a hook into it
+(<code>git -C &lt;checkout&gt; config …</code>), and publish's own git calls afterwards run that code
+with the driver's credential. Hardening those calls is a separate change.</li>
 <li><code>safe.directory</code> is lost. The empty <code>GIT_CONFIG_GLOBAL</code> / <code>GIT_CONFIG_SYSTEM</code> file
-drops your global git config, <code>safe.directory</code> included. Where the checkout is owned
-by another user (a container mount, a shared checkout), every <code>git -C &lt;checkout&gt;</code> read
-in the leaf fails with &quot;dubious ownership&quot;, and the publisher writes its texts without
-citing the target. Run the publisher as the checkout's owner. Your config is not
-copied into the scrub file on purpose: that would reopen the channel the scrub closes.</li>
+drops your global git config, <code>safe.directory</code> included. The driver builds the copy
+with that same config, so where the checkout is owned by another user (a container
+mount, a shared checkout), git refuses it as &quot;dubious ownership&quot;, no copy is made (the
+line on stderr quotes git), and the publisher writes its texts without citing the
+target. Run the publisher as the checkout's owner. Your config is not copied into the
+scrub file on purpose: that would reopen the channel the scrub closes.</li>
 <li>No native Windows run. The tests drive the Windows git lookups on Linux, by handing
 the leaf a Windows <code>PATHEXT</code>, and no gate or CI job runs on Windows. So the two steps
 only Windows takes are untested: cmd's default extensions standing in when <code>PATHEXT</code>
 is unset, and dropping the POSIX lookup (the first file named <code>git</code>), which Git
 Bash's lookup replaces there. So is Windows itself starting a <code>git.exe</code> or <code>git.cmd</code>.
 A fault in any of these could let an old git through, or stop the leaf over a git
-that is fine.</li>
+that is fine. Building the copy with the <code>git.exe</code> the check found is untested there
+too, and so is removing the copy: Git for Windows makes its object files read-only,
+which the driver clears before it removes them, and the tests show that only with
+POSIX read-only modes and one delete made to fail. A read-only file the leaf
+hard-linked into its copy from elsewhere stays there, and is reported.</li>
 </ol>
 <p>Closing 1–3 needs a vendor sandbox around the publisher, as the reviewer has.</p>
 <p>The brief is now written. State: <code>PLANNED</code>. The driver advances unattended into

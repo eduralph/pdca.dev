@@ -346,11 +346,57 @@ that checkout (publish's stash, an <code>update-ref</code>) rewrites the instanc
 Move the instance out of it;</li>
 <li><strong>an isolation failure:</strong> worktree isolation is on and the target is a
 worktree-capable git checkout, but <code>worktree.ensure</code> made no worktree (the lane could
-not be reset, cleaned or added — the <code>worktree:</code> line says which — or it raised). Do
-never falls back to the operator's checkout, as #235 already refused for a base ref
-that does not resolve.</li>
+not be reset, cleaned or added, or what it checked out is not the base's tree — the
+<code>worktree:</code> line says which, naming the path — or it raised). Do never falls back to
+the operator's checkout, as #235 already refused for a base ref that does not resolve;</li>
+<li><strong>a lane not detached at the base</strong> at launch: its <code>HEAD</code> still names a branch, or git
+cannot read it or the commit it names (#1052). Remove the lane (<code>git worktree remove --force &lt;lane&gt;</code>, from the main checkout), and the next Do makes it again;</li>
+<li><strong>a launch that cannot be recorded</strong> beside the lane (<code>&lt;lane&gt;.launch</code>, see &quot;No ref
+moves&quot; below): the directory the lane lies in is not writable (#1052).</li>
 </ul>
-<p>A Do refused before launch counts no attempt in <code>loop-telemetry.json</code>.</p>
+<p>A Do refused before launch counts no attempt in <code>loop-telemetry.json</code>. A reused lane
+that held a branch before a Do that stopped before its builder's process started is put
+back on that branch, whole. That covers a refusal, an error in any step after the lane's
+reset (the <code>gh</code> PATH shim, the output directory, the prompt), a builder command that
+could not be started (not installed, not executable, a script whose <code>#!</code> line names an
+interpreter that is not there, or whose <code>#!/usr/bin/env</code> line names a command the
+builder's <code>PATH</code> lacks) and an interrupt. Its <code>HEAD</code> names the branch again, and its
+index and files are that branch's tree. That includes taking out a file the base held
+and the branch neither tracks nor shows, because its <code>.gitignore</code> ignores it. Untracked
+files are cleaned and ignored ones kept, as Do's reset leaves them. Do's reset detached
+the lane first and moved no branch, so the branch is where it was. The put-back checks
+the branch's tree out, cleans and hashes it while the lane is still detached, and names
+the branch in <code>HEAD</code> last. So a put-back that fails leaves the lane detached, its index
+and files the base's or part-way to the branch's, never on the branch over a tree that
+is not the branch's. It is named, with the two git commands that put it back by hand. A
+lane the driver never detached (its reset ran no git there) is left as it was found, and
+nothing is said. Once a builder's process has started, the lane holds what the builder
+did, and is not put back.</p>
+<p>Under a memory bound (<code>leaf_memory_max</code>, <a href="/guide/07-crosscutting.html">07</a>) the process spawned
+is the wrapper, <code>systemd-run</code>, which starts whether the builder's command can be
+executed or not, then says it could not execute it and exits 1. So the wrapper runs the
+builder's command through a probe of the driver's own (<code>python -I -c …</code>), which executes
+it as an unwrapped spawn would (the same <code>PATH</code> search, the same first error) and tells
+the driver over a pipe whether that succeeded. A command that is not there, cannot be
+executed, or is a script whose <code>#!</code> line names an interpreter that is not there (the
+interpreter the kernel itself executes) fails the Do the same way as unwrapped, with
+<code>FileNotFoundError</code> or <code>PermissionError</code>, and the lane is put back. A wrapper that fails
+before it runs the probe fails the Do with its own exit, an interactive Do's too, where
+that exit would otherwise read as you leaving the session, and the lane is put back:
+no builder process started.</p>
+<p>A script whose <code>#!</code> line is <code>#!/usr/bin/env [flags] X</code> is a case of its own, bound or
+not: the kernel executes <code>env</code>, which starts, says it found no <code>X</code> and exits 127, so
+neither the spawn nor the probe can tell it from a builder that ran and exited 127.
+Before the spawn the driver reads that line and looks <code>X</code> up on the builder's <code>PATH</code>
+(passing over <code>-S</code>, <code>-v</code> and <code>NAME=VALUE</code> words). Linux hands <code>env</code> all the rest of the
+line as one word, which only <code>-S</code> splits, so there <code>X</code> is all of it unless it begins
+with <code>-S</code>: <code>#!/usr/bin/env node --flag</code> names a <code>node --flag</code>, which is not there. An
+<code>X</code> not there fails the Do with <code>FileNotFoundError</code> naming it, and the lane is put
+back. An exit status of 127 alone never counts as a builder that did not start.</p>
+<p>A lane found on a branch while a launch the driver never saw end is recorded for it (a
+driver killed while its builder ran, see &quot;No ref moves&quot; below) is not put back on that
+branch, for the builder may have pointed <code>HEAD</code> there. The Do detaches it where it is,
+before its reset, moving no ref, and one line names the lane and the branch.</p>
 </li>
 </ul>
 <p>A builder whose family has no sandbox mechanism (<code>generic</code>, <code>other</code>, any unknown name)
@@ -442,20 +488,257 @@ added through a linked directory must be re-created from its real path with
 POSIX owner to compare (Windows), every link counts.</p>
 <p><strong>The driver's own lane git runs no hook, in no other work tree (#1029).</strong> Every git
 <code>worktree._git</code> runs — <code>fetch</code>, <code>worktree add</code> / <code>remove</code> / <code>prune</code> in the primary
-checkout, <code>reset --hard</code>, <code>clean</code> and <code>apply</code> in a lane, the pinned and overflow worktrees,
-and the end-of-flow sweep's <code>clean</code> / <code>reset --hard</code> of each lane (<code>pdca sweep</code>) — is told
-<code>-c core.hooksPath=/dev/null -c core.fsmonitor=</code>. A relative <code>core.hooksPath</code> (husky's
-<code>.husky/_</code>) or <code>core.fsmonitor</code> resolves inside the worktree git runs in, and a lane is the
-tree a builder writes, so a planted <code>post-index-change</code>, <code>post-checkout</code>,
-<code>reference-transaction</code> or fsmonitor script would otherwise run as the driver. That holds
-for the primary checkout too: a lane shares its common dir and config. Git LFS content
-still arrives — its smudge runs through <code>filter.lfs.*</code>, which is no hook — but LFS's own
-<code>post-checkout</code> does not run in a driver-made worktree, so lockable files there are not
-made read-only. Each of those git commands is also told the tree it runs in is its work
-tree (<code>--work-tree</code>), which overrides any <code>core.worktree</code>: with <code>extensions.worktreeConfig</code>
-on, a <code>core.worktree</code> in the common dir's <code>config</code> moves every worktree's work tree, and
-the lane's <code>reset --hard</code> / <code>clean -ffdxq</code> would otherwise wipe whatever directory a
-builder named there.</p>
+checkout, the reset (<code>read-tree --reset -u</code>), <code>clean</code> and <code>apply</code> in a lane, the pinned and
+overflow worktrees, and the end-of-flow sweep's checkout of <code>HEAD</code> and <code>clean</code> of each lane
+(<code>pdca sweep</code>) — is told <code>-c core.hooksPath=/dev/null -c core.fsmonitor=</code>. A relative
+<code>core.hooksPath</code> (husky's <code>.husky/_</code>) or <code>core.fsmonitor</code> resolves inside the worktree git
+runs in, and a lane is the tree a builder writes, so a planted <code>post-index-change</code>,
+<code>post-checkout</code>, <code>reference-transaction</code> or fsmonitor script would otherwise run as the
+driver. That holds for the primary checkout too: a lane shares its common dir and config.
+Git LFS content still arrives — its smudge runs through <code>filter.lfs.*</code>, which is no hook —
+but LFS's own <code>post-checkout</code> does not run in a driver-made worktree, so lockable files
+there are not made read-only. Each of those git commands is also told the tree it runs in
+is its work tree (<code>--work-tree</code>), which overrides any <code>core.worktree</code>: with
+<code>extensions.worktreeConfig</code> on, a <code>core.worktree</code> in the common dir's <code>config</code> moves every
+worktree's work tree, and the lane's reset / <code>clean -ffdxq</code> would otherwise wipe whatever
+directory a builder named there.</p>
+<p><strong>Nothing a builder can write in its lane drives the driver's git (#1052).</strong> A builder
+writes the lane's files and its own git dir (<code>&lt;common&gt;/worktrees/&lt;lane&gt;/</code>: <code>HEAD</code>,
+<code>index</code>, <code>ORIG_HEAD</code>, <code>MERGE_*</code>, a rebase, bisect or sequencer state, <code>logs/</code>,
+<code>info/sparse-checkout</code>, <code>commondir</code>, <code>gitdir</code>). It also writes the lane's <code>.git</code> file and
+the object store <code>&lt;common&gt;/objects/</code> that every lane and the primary checkout share.
+<code>git reset --hard &lt;base&gt;</code> there would trust all of it: a <code>HEAD</code> the builder pointed at a
+branch (<code>git symbolic-ref HEAD refs/heads/main</code>) has the reset move that branch to the
+base, or make it; an <code>ORIG_HEAD</code> of <code>ref: refs/heads/main</code> has the next porcelain <code>reset</code>
+move <code>main</code>; a <code>MERGE_AUTOSTASH</code> is stored as a stash entry; a <code>rebase-merge/</code> naming
+<code>main</code> has the <code>git rebase --abort</code> that <code>git status</code> then suggests move <code>main</code>; a
+skip-worktree flag or a narrowed sparse pattern leaves out a file the builder chose; a
+link at <code>index</code> or <code>logs/HEAD</code> is written through; and a blob stored under a base id with
+other bytes is checked out as if it were the base, or applied as a binary hunk's result.
+So the driver's git in a lane — Do's reset (<code>worktree.ensure</code>), the gate read (<code>for_gate</code>,
+its rebuild and an overflow tree), <code>pdca try</code> (<code>stage</code>), the pre-push host-CI tree
+(<code>for_publish</code>), the sweep, a put-back, and the <code>git archive</code> of the lane that Check's
+reviewers ground on — runs on state the driver checked:</p>
+<ul>
+<li>
+<p><strong>No other repository.</strong> Before any git runs in a lane, the driver reads its <code>.git</code>, its
+git dir's <code>commondir</code> and <code>gitdir</code> itself, as plain files of at most 4 KiB, no link
+followed and no FIFO waited on. They must lead from the lane into the main checkout's
+<code>worktrees/</code> and back, and the lane's <code>HEAD</code> must be a plain file: every git opens it
+first, and would wait for ever on a FIFO there. In a repository whose refs lie in a
+reftable (<code>--ref-format=reftable</code>), the lane's own refs, its <code>HEAD</code> among them, lie in
+its git dir's <code>reftable/</code>, and git reads and writes them wherever that leads. A link
+there to the main checkout's <code>reftable/</code> has the lane read that checkout's <code>HEAD</code>, and an
+<code>update-ref</code> in the lane write it, so <code>reftable</code> must be a real directory. With
+<code>extensions.worktreeConfig</code> on (<code>git sparse-checkout</code> turns it on), git also applies the
+git dir's own <code>config.worktree</code> to every git run in the lane, and that file can name a
+smudge filter (with a <code>core.attributesFile</code> saying which files it applies to) or a
+<code>core.fsmonitor</code> hook, for git to run as the driver. #1029's check puts it back once the
+builder stops, but a driver killed while the builder ran does not. So it is read here as
+well, by #1029's parser (at most 64 KiB, no link followed), and it may set sparse
+checkout's own keys and nothing else. That holds for what <code>git worktree add</code> copies
+there from the main checkout's own <code>config.worktree</code> too, since the driver cannot tell
+git's copy from a builder's: a main checkout with any other setting of its own there (a
+<code>user.name</code>, say) gets no lane git at all, a lane just made included, and each refusal
+names the lane's <code>config.worktree</code>. Take such settings out of the main checkout's
+<code>config.worktree</code> (<code>git config --worktree --list</code> there lists them), then remove the
+lane. Git, asked next, must find the same git dir and common dir. A lane redirected to
+the main checkout's git dir, another lane's or a repository the builder made (whose
+config can name a smudge filter for git to run as the driver), holding such a link, or
+whose <code>config.worktree</code> sets more, is reset by none of them: Do refuses before launch,
+the gate read raises <code>WorktreeError</code>, <code>pdca try</code> has nothing to try, the sweep leaves it
+as it is and names it, a put-back is not done, Check's reviewers are handed no tree to
+ground on, and #1029's check (or, for the link, the <code>HEAD</code> check once the builder stops)
+names the file. Remove such a lane (<code>git worktree remove --force &lt;lane&gt;</code>, from the main
+checkout): the next Do makes it again.</p>
+</li>
+<li>
+<p><strong>No ref moves.</strong> Every reset to the base points the lane's <code>HEAD</code> straight at the base
+commit first (<code>update-ref --no-deref</code>), whatever branch it names, so no branch moves and
+none is made. <code>HEAD</code>'s log is the lane's own: a link, a FIFO or a second name of another
+file (a hard link) at <code>logs</code> or <code>logs/HEAD</code> is removed first. The sweep detaches a lane's
+<code>HEAD</code> where it is, the same way, before it checks anything out: the branch it named does
+not move, and the sweep's line names it. A lane made by the driver is added detached
+(<code>worktree add --detach</code>), the default-branch fallback included. So <strong>during the build
+the lane's <code>HEAD</code> is detached at the base</strong>, and a commit there moves the lane's own
+<code>HEAD</code> alone. Once the builder stops, however it ended, the lane's <code>HEAD</code> must still be
+detached at a commit git can read. One that names a branch, one detached at an id that
+names no commit git can read (a commit of the builder's whose object it removed, a
+blob's id, an id of nothing), or one git cannot read at all is put back detached at the
+commit it launched at. That check runs after #1029's own put-back, whatever that found,
+so a <code>HEAD</code> planted beside a redirect is taken off too. Copy-in is then refused like the
+git-metadata findings above, with one <code>Do refused:</code> line naming <code>HEAD</code>. Both checks also
+run before each retry of one Do, the launch record kept: what an earlier attempt left
+there is put back the same way, and the retry is not spawned, for it would build on that
+and its commits would move a branch a <code>HEAD</code> names. Do then refuses with one line naming
+each such file.</p>
+<p>That check needs a driver alive to run it. So before the builder is spawned, the driver
+records the launch beside the lane (<code>&lt;lane&gt;.launch</code>, next to the owner stamp and the
+lane lock: the commit the lane's <code>HEAD</code> is detached at, and the bundle). It clears the
+record once the check has run and the lane reads detached at a commit git can read, or
+once it knows no builder process started. A driver killed while its builder runs (<code>kill -9</code>, or a SIGTERM or SIGHUP nothing catches) runs no check and leaves the record. A
+later Do that finds it, and the lane on a branch, does not take that branch for one the
+lane held: it detaches the lane where it is and names it (see the put-back above). The
+record stays until a later Do's builder stops and its <code>HEAD</code> is checked, or the sweep
+removes the lane.</p>
+</li>
+<li>
+<p><strong>No lane state is read.</strong> A reset removes the lane's <code>index</code> (with any skip-worktree
+flag or stat data in it, and any link put in its place). It also removes <code>ORIG_HEAD</code>,
+<code>FETCH_HEAD</code>, <code>MERGE_AUTOSTASH</code> and every other file of a merge, rebase (<code>rebase-merge/</code>,
+<code>rebase-apply/</code>, <code>REBASE_HEAD</code>), <code>git am</code>, cherry-pick, revert or sequence
+(<code>sequencer/</code>), bisect (<code>BISECT_*</code>) or notes merge under way. Those of them git keeps as
+refs (<code>ORIG_HEAD</code>, <code>MERGE_AUTOSTASH</code>, <code>AUTO_MERGE</code>, <code>CHERRY_PICK_HEAD</code>, <code>REVERT_HEAD</code>,
+<code>REBASE_HEAD</code>, <code>BISECT_HEAD</code>, <code>BISECT_EXPECTED_REV</code>, <code>NOTES_MERGE_PARTIAL</code>,
+<code>NOTES_MERGE_REF</code>) are deleted as refs as well, in one transaction that must succeed
+(<code>update-ref --no-deref --stdin</code>, which deletes the name itself, never a branch it
+names). In a reftable repository they are no files at all, but entries in the lane's
+own <code>reftable/</code>, and only that takes them out. That leaves nothing for <code>git reset</code>,
+<code>git rebase --abort</code>, <code>git bisect reset</code> or another porcelain recovery, run there next,
+to act on, with either ref store. Then plumbing alone (<code>read-tree --reset -u</code>, sparse
+checkout off and its patterns unread) checks out every file of the commit. The sweep
+checks the lane's <code>HEAD</code> out the same way, then cleans. A sweep whose checkout or clean
+fails part-way (an <code>index.lock</code> left in the lane's git dir, say) has changed the lane
+all the same: its <code>HEAD</code> is detached and its index gone. So its line says the lane is
+changed but not clean, never &quot;left as is&quot;, and the owner stamp goes, since it no longer
+describes the tree. The next Do or gate read checks the lane out again.</p>
+</li>
+<li>
+<p><strong>Stale files go by the tree, not the index.</strong> A file the previous <code>HEAD</code>'s tree held and
+the new tree lacks is removed, ignored or not, as <code>reset --hard</code> took it out. That list
+comes from <code>ls-tree</code> of the previous <code>HEAD</code> commit, never from the lane's index, so an
+index the builder pruned keeps nothing. Nothing is removed through a link or outside the
+lane.</p>
+</li>
+<li>
+<p><strong>The checked-out tree is hashed against the base.</strong> After the reset (or <code>worktree add</code>), the tree is hashed against its base before the patch goes on: Do's lane, the gate
+read's, an overflow tree, <code>pdca try</code>'s and the pre-push host-CI tree. A put-back's tree
+is hashed against the branch's commit, and the sweep's against the lane's <code>HEAD</code>. The
+commit is hashed against its id, then each tree object from the root down, as it is
+stored: a tree that stores a mode git reads otherwise (a file at <code>100664</code>, a subtree at
+a zero-padded <code>040000</code>, as old git and other tools wrote them) is still its id. The
+index the checkout wrote must list exactly what those trees hold, modes as git reads
+them, and each file is hashed against its entry. What lies in a submodule's directory
+is not part of that (see below). A file matches when its bytes hash to that id (a CRLF
+file committed before <code>* text=auto</code> is checked out byte for byte). A file a filter
+rewrites as it is checked out (<code>ident</code>, an <code>eol</code> attribute, an LFS pointer) hashes to
+its id only through those filters. A filter maps many contents to one, though: a CRLF
+<code>gate.sh</code> under <code>*.sh text eol=lf</code> cleans to the LF script. So such a file matches only
+when its cleaned content hashes to its id <strong>and</strong> checking that content out again, from
+an object directory of the driver's own (never the shared store), gives back its bytes
+on disk. An entry flagged skip-worktree is a mismatch. A mismatch refuses, naming the
+path: the gate read raises <code>WorktreeError</code>, an overflow tree is dropped and the in-lane
+read then raises, Do's <code>ensure</code> makes no worktree (an isolation failure, above), and
+<code>pdca try</code> and publish's host-CI tree have nothing to run. The sweep has nothing to
+refuse: it still cleans, and its line names the path.</p>
+<p>The refusal names its cause. The commit, a tree or a file no filter rewrites that does
+not hash to its id was read from an object a builder can have written into the shared
+store: <code>git fsck</code> in the main checkout names it; remove it and fetch it again, then
+retry. A file a filter rewrites whose bytes do not come back cannot be verified without
+that store. Either the store holds other content under its id, or the base commits the
+file in a form its filter does not give back unchanged: an <code>$Id$</code> committed already
+expanded under <code>ident</code>, for one. The driver does not support that shape. Commit the file
+on the base as <code>git add --renormalize</code> writes it, then retry. <code>git fsck</code> finds nothing
+wrong there, so this refusal does not send you to it.</p>
+</li>
+<li>
+<p><strong>The patch reads no object from the shared store.</strong> For a <code>GIT binary patch</code> hunk with
+a full <code>index</code> line, <code>git apply</code> takes the result from the object store whenever an
+object with the id it names is there, and does not hash it. So a builder that stored
+other bytes under the id its own patch names would have those bytes gated. The gate
+read, an overflow tree, <code>pdca try</code> and the host-CI tree run <code>git apply</code> with an empty
+object directory of the driver's own (<code>GIT_OBJECT_DIRECTORY</code>, no alternates, no lazy
+fetch). It then finds no such object, applies the hunk's own data and checks the result
+against that id. A text hunk reads no object at all.</p>
+</li>
+</ul>
+<p>What it costs:</p>
+<ul>
+<li><strong>Every reset rewrites every file.</strong> With no index left to say which files are
+unchanged, the checkout writes each one anew, and its modification time changes. So at
+the next Do, a build tool that goes by modification times (make, cargo) rebuilds
+everything the lane holds, not only what changed. Ignored build output (<code>target/</code>) is
+kept by Do's reset, as before.</li>
+<li><strong>Every tree read hashes the whole tree.</strong> The gate read, <code>pdca try</code>, an overflow tree,
+the host-CI tree, Do's own <code>ensure</code>, a put-back and the sweep each hash every file of
+the tree once (one <code>hash-object --stdin-paths</code> run), and every tree object (one
+<code>cat-file --batch</code> run per level of directories). The files a filter rewrites at
+checkout are then cleaned into a temporary object directory and checked out again into
+a temporary directory. That takes two more <code>git</code> runs in all, however many such files
+there are, and their copies take the same room on disk while it runs. Measured on git
+2.53 on Linux, a tree of 10 000 small files in 50 directories takes 0.06 s with no
+filter (0.01 s of it the tree objects; 0.09 s with the directories eight deep) and
+0.5 s with every file rewritten (<code>* text eol=crlf</code>). The reset itself takes 0.13 s.</li>
+</ul>
+<p>What it still does not cover:</p>
+<ul>
+<li>Publish's <code>checkout -B</code> in the primary checkout, the publisher's copy and your own git
+read the shared objects unchecked. Publish's commit then carries such a file, which
+shows in the pull request's diff as a change beside the patch's (the remote holds the
+real content of every id the base has). A file it rewrote can stay in your checkout
+looking unmodified.</li>
+<li>A directory in <code>objects/</code> replaced with a link sends what any later git writes there
+(your commits, a fetch, publish) where that link leads. <code>find .git/objects -type l</code>
+lists such links; remove them.</li>
+<li><strong>A driver killed while its builder ran</strong> leaves the lane as the builder left it: no
+check of its <code>HEAD</code> or its git files ran, and nothing was put back. The launch record
+keeps the next Do from putting the lane back on a branch it finds there, and that Do's
+reset detaches the lane. A <code>config.worktree</code> it left there setting more than &quot;No other
+repository&quot; above allows has the driver run no git in the lane at all until you remove
+the lane. Until then, a porcelain git you run in that lane acts on whatever the builder
+left, and runs what such a <code>config.worktree</code> names. The record also withholds the
+put-back from a later Do that stops before its builder starts when you have put the lane
+on its branch yourself in the meantime: that Do leaves the lane detached and says so.
+Once you have looked at the lane, remove <code>&lt;lane&gt;.launch</code>, or the lane.</li>
+<li><strong>A launcher that starts, though the builder it runs does not.</strong> The driver tells a
+builder that never started only by its command's own exec, the exec of the interpreter
+its <code>#!</code> line names, and the <code>#!/usr/bin/env</code> check above. Any other trampoline starts,
+so it counts as a builder that ran, and a reused lane is not put back on its branch: a
+<code>#!/bin/sh</code> wrapper that runs <code>exec node …</code> with no <code>node</code> there, a <code>bwrap</code> argv whose
+inner command is missing, or an <code>env</code> line the check does not judge (<code>-i</code>, <code>-u</code>, <code>-C</code>,
+<code>-P</code>, an assignment to <code>PATH</code>, a quoted or <code>$</code>-expanded command after <code>-S</code>; on Linux, a
+line with no leading <code>-S</code> that begins with another option or holds an <code>=</code>). The lane is
+left detached at the base, and no ref moves.</li>
+<li><strong>A process the builder leaves running</strong> once it exits survives when it left the
+builder's process group (a headless builder's group is swept as it exits,
+<a href="/guide/07-crosscutting.html">07</a>), and so does any process an interactive builder leaves. It
+can point the lane's <code>HEAD</code> at a branch after the check once the builder stops, when
+the launch record is already cleared. A later Do that stops before its builder starts
+then puts the lane back on that branch, whole, the branch unmoved. A Do whose builder
+launches detaches the lane first, as always.</li>
+<li>In a repository whose refs lie in a reftable, <code>HEAD</code>'s log and a builder's per-worktree
+refs lie in the lane's own <code>reftable/</code>, and stay, as their files do with git's default
+ref store (below). The in-progress refs go (above).</li>
+<li>The lane's <code>info/sparse-checkout</code> is not removed, only unread by the driver: your own
+git in a tree <code>pdca try</code> hands you still applies its patterns.</li>
+<li>The in-progress files removed are the ones git 2.53 writes. A file of an operation a
+later git adds is not on the list. A builder's per-worktree refs (<code>refs/bisect/</code>,
+<code>refs/worktree/</code>, <code>refs/rewritten/</code>) stay too, but no reset moves them and they move
+no branch.</li>
+<li>Do's reset keeps ignored files (<code>clean -ffdq</code>, as before), so an ignored file the
+builder force-added but never committed survives into the next Do's lane. The gate read
+and <code>pdca try</code> clean ignored files too (<code>-x</code>).</li>
+<li>The sweep leaves a lane whose <code>HEAD</code> names no commit (an unborn branch) as it is, and
+names it. The next Do's reset or gate read then makes it the base.</li>
+<li><strong>What lies in a submodule's directory.</strong> A gitlink (mode <code>160000</code>) is checked out as
+an empty directory and never hashed, and the reset's clean does not empty it: git takes
+what is in it for the submodule's, not for untracked files. So a file a builder writes
+in a submodule's directory in its lane survives into the next Do and into the in-lane
+gate read and <code>pdca try</code> (an overflow tree and the host-CI tree are made afresh, with
+those directories empty), and a green over a tree whose build reads that directory
+attests <code>base + patch.diff</code> plus that file. <code>git status --ignored</code> in the lane does not
+show it. For a target with submodules, look in their directories in the lane before you
+trust a green, or remove the lane (<code>git worktree remove --force &lt;lane&gt;</code>, from the main
+checkout) before the gate read, which then makes it again with those directories empty.</li>
+<li><strong>A FIFO in the shared object store.</strong> A builder that puts a FIFO in <code>objects/</code> at the
+path of an object the driver's git then reads (a loose object of the base, say) makes
+that git wait for ever, and the driver with it: it reads no wrong content, but the flow
+stops there until the FIFO is removed (<code>find .git/objects -type p</code> lists one). This
+liveness residual belongs to #1054, which grants <code>objects/</code>.</li>
+<li><strong>A base that commits a file its checkout filter does not give back unchanged</strong> (an
+<code>$Id$</code> committed already expanded under <code>ident</code>, for one) is not supported: every read
+of it refuses, naming the file, as above.</li>
+</ul>
 <p><strong>What this does not cover.</strong></p>
 <ul>
 <li>Writes through the git common dir still reach the primary checkout: the builder
@@ -471,7 +754,7 @@ a work tree:
 <ul>
 <li>A command set there is not a hook, so the driver's git runs it, <code>worktree._git</code>
 included: a <code>filter.&lt;driver&gt;.smudge</code> or <code>process</code> (with an attribute naming that
-driver) when <code>reset --hard</code> checks files out, a <code>core.sshCommand</code> when <code>fetch</code> reaches
+driver) when a lane's reset checks files out, a <code>core.sshCommand</code> when <code>fetch</code> reaches
 an ssh remote. Only hooks and fsmonitor are neutralised.</li>
 <li>A <code>core.worktree</code> there (with <code>extensions.worktreeConfig</code> set in the same file) sends
 every worktree's git to another directory with no command run at all.
@@ -579,8 +862,9 @@ put back and what it planted is taken out, so a retry reads every file another b
 <code>brief.md</code> included, as it was at launch. What an earlier attempt changed or planted, a
 close marker included, still refuses that Do, even when the attempt after it was clean.
 The retry is not started if something cannot be put back or taken out then, if a file
-from the hold list above appeared (it stays, as the hold), or if the bundle cannot be
-listed. Do then refuses with one line naming each such file, and the builder's error log
+from the hold list above appeared (it stays, as the hold), if the bundle cannot be listed,
+or if the lane check before it (&quot;No ref moves&quot; above) found the lane's <code>HEAD</code> or git files
+changed. Do then refuses with one line naming each such file, and the builder's error log
 is not marked as a failed leaf. A Ctrl-C that lands while an entry is being put back
 before a retry stops the Do there too: the retry is not started, and the Ctrl-C goes on
 once that line is out. A Do-owned file an attempt wrote straight into the bundle waits for

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0022. A bundle in flight is claimed by a leased ref in the instance repository; its progress is read from that claim — PDCA Harness</title>
+<meta name="description" content="An instance&#x27;s bundles are driven from more than one place. pdca flow runs on an operator&#x27;s">
+<meta property="og:title" content="0022. A bundle in flight is claimed by a leased ref in the instance repository; its progress is read from that claim — PDCA Harness">
+<meta property="og:description" content="An instance&#x27;s bundles are driven from more than one place. pdca flow runs on an operator&#x27;s">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="0022-a-bundle-in-flight-is-claimed-by-a-leased-ref-in-the-instance-repository-its-progress-is-read-from-that-claim">0022. A bundle in flight is claimed by a leased ref in the instance repository; its progress is read from that claim</h1>
+<h2 id="context">Context</h2>
+<p>An instance's bundles are driven from more than one place. <code>pdca flow</code> runs on an operator's
+workstation, in remote Claude Code sessions started from a phone, and, with the bug track
+(ADR-0020, ADR-0021), from a driver container on the operator's NAS that sends jobs to a
+disposable cloud runner. Each of these places has its own clone of the instance repository.
+Nothing stops two of them from driving the same bundle, and nothing tells an operator on
+one of them which bundles the others are driving, or how far each has got.</p>
+<p>What exists today is local to one host, and correctly so:</p>
+<ul>
+<li><strong>Drive claims</strong> (<code>template/src/pdca_harness/drive_claim.py:1-48</code> at <code>2024ac5</code>) give one
+live driver per bundle <em>per host</em>: a non-blocking <code>flock</code> on a file under
+<code>process/.drive-claims/</code>, dropped by the OS when the run ends however it ends. No claim
+can go stale, so no stale claim needs cleaning up. No other host can see the lock.</li>
+<li><strong>Bug-track job claims</strong> (ADR-0020 §12) are leases under <code>process/</code> in the driver
+container. They are per stage and seen only by that driver.</li>
+<li><strong>Bundle state</strong> is a pure function of the bundle's files (ADR-0003, <code>state.state</code>,
+<code>state.py:348</code>). It is exact on the host that is driving the bundle and invisible
+everywhere else until <code>pdca record</code> commits the bundle, which happens after the fact.</li>
+<li><strong><code>Conflicts with</code> edges</strong> in a brief keep two bundles <em>of one batch</em> out of the same
+wave. They say nothing about a bundle another host is driving.</li>
+</ul>
+<p>The one place every driving location already reaches is the instance's git remote. Any
+cross-host claim has to work with what that remote offers: an atomic compare-and-swap on
+refs (<code>git push --force-with-lease</code>). It must not depend on one forge's API, because
+instances may live on GitHub, Codeberg or a self-hosted Forgejo. And it must keep the
+driver stdlib-only (ADR-0008).</p>
+<h2 id="decision">Decision</h2>
+<h3 id="1-a-flight-claim-is-a-leased-ref">1. A flight claim is a leased ref</h3>
+<p>We will claim a bundle across hosts with a <strong>flight claim</strong>: the ref
+<code>refs/pdca/flight/&lt;bundle&gt;</code> (for example <code>refs/pdca/flight/issue_412</code>) on the instance
+repository's remote.</p>
+<ul>
+<li><strong>Take.</strong> A run takes a claim by pushing a parentless commit to the ref with
+<code>--force-with-lease=refs/pdca/flight/&lt;bundle&gt;:</code> (empty expectation: the ref must not
+exist). Exactly one of two racing runs succeeds. The run takes the flight claim <em>after</em>
+the local drive claim and <em>before</em> the first write to the bundle.</li>
+<li><strong>Heartbeat.</strong> The holder replaces the commit at a fixed interval and at every state
+transition, each time with a lease on its own last commit. A heartbeat that is rejected
+means the claim was taken over: the run is <strong>fenced</strong>.</li>
+<li><strong>Fence.</strong> A fenced run MUST NOT make any further remote write for that bundle: no
+branch push, no draft PR, no <code>pdca record</code>, no tracker change. It stops the bundle with a
+line naming the new holder. Local writes in its own worktree are harmless and are left
+for the operator to inspect. Before every remote write for the bundle, the driver
+confirms that it still holds the claim (a cheap <code>ls-remote</code> against its last commit).</li>
+<li><strong>Expire and take over.</strong> A claim whose <code>lease_until</code> has passed MAY be taken over with a
+lease on the stale commit. If two runs race to take it over, one wins.</li>
+<li><strong>Release.</strong> When the run lets the bundle go (it reaches a halted or terminal state, or
+the run decides not to drive it), it deletes the ref with a lease on its own commit. It
+never deletes a successor's claim.</li>
+<li><strong>Fail closed.</strong> If the run cannot take the claim (remote unreachable, ref namespace
+refused), it refuses the bundle, exactly as <code>drive_claim</code> refuses one it cannot lock.
+<code>--rehearse</code> runs take no flight claims.</li>
+<li><strong>Opt-in.</strong> The feature is enabled per instance with <code>[driver].flight_claims</code> (default
+<code>false</code> in <code>template/pdca.toml.jinja</code> until one instance has run it through a milestone).
+When it is off, behaviour is exactly as today.</li>
+</ul>
+<p>Refs under <code>refs/pdca/</code> are outside the default fetch refspec, so clones do not fetch
+them, branch lists do not show them, and pushing them triggers no workflow. A branch
+would do all three.</p>
+<h3 id="2-what-the-claim-holds">2. What the claim holds</h3>
+<p>The commit's tree holds one file, <code>claim.json</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code></td>
+<td><code>pdca-flight-claim/1</code></td>
+</tr>
+<tr>
+<td><code>bundle</code></td>
+<td>the bundle directory name</td>
+</tr>
+<tr>
+<td><code>holder</code></td>
+<td>host, run id, lane, harness version, mode (<code>interactive</code>, <code>flow</code>, <code>bug-track</code>)</td>
+</tr>
+<tr>
+<td><code>taken</code>, <code>heartbeat</code>, <code>lease_until</code></td>
+<td>UTC timestamps</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>state.state(d)</code> at the last heartbeat (ADR-0003)</td>
+</tr>
+<tr>
+<td><code>step</code></td>
+<td>what is running now: the leaf role or gate name, as the <code>progress</code> status probe already reports it</td>
+</tr>
+<tr>
+<td><code>touches</code></td>
+<td>reserved: path globs the bundle expects to change; empty until the issue-selection advisory consumes it</td>
+</tr>
+</tbody>
+</table>
+<p>Every field is written by deterministic driver code. No leaf writes or edits the claim, in
+keeping with the rule ADR-0004 sets for §9. A leaf holds no credential that can push to the
+instance remote (ADR-0021 §3), and the push guard (#962) judges ref-deleting pushes.</p>
+<p>A reader MUST ignore fields it does not know. A claim with an unknown major <code>schema</code>
+version, or one that does not parse, counts as <strong>live</strong> until its ref's commit is older
+than the longest configured lease. It is reported as unreadable, and it is never taken
+over sooner.</p>
+<h3 id="3-the-claim-is-a-view-never-the-state">3. The claim is a view, never the state</h3>
+<p>The bundle's state stays in its files (ADR-0003). The claim records <em>who</em> is driving and
+<em>since when</em>. Its <code>state</code> and <code>step</code> are a progress snapshot for other hosts, not an input
+to any transition. If every flight ref were lost, the only thing lost would be the
+knowledge of which bundles are in flight right now. The next run rediscovers that, or the
+leases expire.</p>
+<h3 id="4-seeing-what-is-in-flight">4. Seeing what is in flight</h3>
+<p><code>pdca inflight</code> lists every flight claim on the remote: bundle, holder, state, step, age
+and heartbeat age, with each marked LIVE, STALE or UNREADABLE (<code>--json</code> for automation).
+<code>doctor</code> warns about stale claims. <code>pdca inflight --release &lt;bundle&gt;</code> lets a human delete
+a claim with a lease on the commit they were shown. It is a human verb, and no leaf is
+given it.</p>
+<h3 id="5-lease-timing">5. Lease timing</h3>
+<p>The heartbeat runs on its own thread, independently of the leaf. A leaf that is silent for
+an hour therefore does not lose its claim, and a host that sleeps or dies does. Defaults:
+heartbeat every 5 minutes, lease of 3 heartbeats (15 minutes). Both are configurable, and
+<code>doctor</code> checks <code>lease ≥ 2 × heartbeat</code>.</p>
+<h3 id="6-the-bug-track">6. The bug track</h3>
+<p>The bug-track driver takes one flight claim per issue for the whole time it has jobs in
+flight for that issue, renewed from the driver container (not from the runner). Its job
+claims (ADR-0020 §12) stay as they are, per stage and local. An interactive run and the
+track can therefore never drive the same bug. If a spot runner disappears, the driver
+keeps renewing the claim while it reclaims the job. If the driver itself dies, the claim
+expires.</p>
+<h3 id="rejected">Rejected</h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tracker labels or assignees as the lock</td>
+<td>No compare-and-swap: two runs read &quot;free&quot; and both claim. Forge-specific.</td>
+</tr>
+<tr>
+<td>A forge's project board field</td>
+<td>Forge-specific API, not atomic, and a second source of state beside ADR-0003.</td>
+</tr>
+<tr>
+<td>A lock service (etcd, Redis)</td>
+<td>A new stateful dependency that every driving location must reach across sites. It is the database ADR-0003 rules out.</td>
+</tr>
+<tr>
+<td>A claim branch, or a status file committed to a branch</td>
+<td>Pollutes branch lists, triggers workflows on every heartbeat, and a committed status file conflicts with itself.</td>
+</tr>
+<tr>
+<td>A sticky tracker comment as the lock</td>
+<td>No compare-and-swap. As a <em>projection</em> it remains possible (see [OPEN] below).</td>
+</tr>
+<tr>
+<td>Stretching <code>drive_claim</code>'s <code>flock</code> across hosts (NFS)</td>
+<td>Does not reach the runner or remote sessions. <code>drive_claim.py</code> already notes that NFS narrows the lock.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>[OPEN]</strong> Whether the driver also mirrors the claim into the target's tracker (a sticky
+status comment or a label on the issue). Many target repositories are public, so this
+would announce work in progress, and it adds a write the driver would have to fence.</p>
+<p><strong>[OPEN]</strong> The CSV batch's Plan session runs before the batch takes any claim
+(<code>drive_claim.py:42-46</code>). Decide whether Plan takes flight claims on the ids it is about to
+plan, or whether this gap stays documented as it is for drive claims.</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>Two hosts can no longer drive one bundle. An operator can see, from any clone or none,
+what is in flight, where, and how far each bundle has got, without a new service.</li>
+<li>It works on any git remote that accepts custom refs and honours <code>--force-with-lease</code>.
+The implementation must prove this with a live test against GitHub and against
+Codeberg/Forgejo before the default changes. A remote that refuses <code>refs/pdca/*</code> leaves
+the feature unusable on that instance, and <code>doctor</code> must say so rather than fail open.</li>
+<li>Every remote write for a bundle gains a holder check: one round-trip per push, PR or
+record. Every heartbeat is a push. Old claim commits become unreachable and are
+garbage-collected by the forge.</li>
+<li>A host that sleeps past its lease loses its bundle, and a successor may already have
+redone the work. That is the price of not leaving a dead host's claim in place. The
+fence narrows double-publishing but does not yet rule it out (see <em>Open question</em>).</li>
+<li>The <code>claim.json</code> format becomes a contract between harness versions running on
+different hosts. Once a second consumer reads it (the issue-selection advisory, the bug
+track), it is promoted to a spec, <code>flight-claim/v1</code>, under the proposal and spec process
+(ADR-0018).</li>
+<li><code>touches</code> reserves the place for the overlap advisory, which compares a candidate's
+expected paths with every live claim. That advisory is separate work. This ADR only
+guarantees that the data has a place to live.</li>
+<li>Reversal is cheap while the feature is opt-in: turn the key off and delete
+<code>refs/pdca/flight/*</code>.</li>
+</ul>
+<h2 id="open-question">Open question</h2>
+<p><strong>The fence is a check before the write, not part of the write.</strong> A holder can pass the
+<code>ls-remote</code> check, sleep past its lease, and then make the pending push, PR or tracker
+change after a successor has taken the claim over; a rejected heartbeat afterwards cannot
+undo that write. So, as written, §1 does not prevent double-publishing. It only makes it
+unlikely. Before this ADR is accepted it must choose one of:</p>
+<ul>
+<li><strong>Fence at the write.</strong> Make each remote write itself conditional on the claim, for
+example by pushing the branch and the claim ref in one atomic push
+(<code>git push --atomic --force-with-lease=refs/pdca/flight/&lt;bundle&gt;:&lt;own commit&gt;</code>), and
+say how writes that cannot be made atomic with a ref (PR creation, tracker changes)
+are covered.</li>
+<li><strong>Weaken the guarantee.</strong> State that overlapping writes can happen after a lease
+expiry, and define how the successor detects and reconciles them (a second draft PR for
+the same bundle, a duplicate <code>pdca record</code>).</li>
+</ul>
+<p>Raised by the review of the PR that proposed this ADR (#964).</p>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

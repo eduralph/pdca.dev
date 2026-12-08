@@ -1,0 +1,1588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal: Least-privilege identity for the agents — PDCA Harness</title>
+<meta name="description" content="The loop&#x27;s GitHub writes run in the driver&#x27;s own process with">
+<meta property="og:title" content="Proposal: Least-privilege identity for the agents — PDCA Harness">
+<meta property="og:description" content="The loop&#x27;s GitHub writes run in the driver&#x27;s own process with">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="proposal-least-privilege-identity-for-the-agents">Proposal: Least-privilege identity for the agents</h1>
+<blockquote>
+<p>Enhancement proposals (KEP/RFC-style) are how larger changes and milestone plans are
+proposed. Move this file from <code>draft/</code> to <code>accepted/</code> when accepted; an accepted proposal
+is never edited — a later proposal supersedes it, recorded in <code>../proposals/README.md</code>.
+If a decision is foundational rather than a change, it may instead warrant an ADR.</p>
+</blockquote>
+<h2 id="motivation">Motivation</h2>
+<p>The loop's GitHub writes (publish, records, reverts) run in the driver's own process with
+whatever login the driver's OS user has. Run from the maintainer's account, that is the
+maintainer: every repository, every setting, <code>.github/workflows/**</code> included. A leaf that is
+misled by an issue, a comment or a dependency, or a driver bug, therefore acts with
+the maintainer's full reach.</p>
+<p>One instance has already narrowed this. client-rust-pdca's ADR-0006 runs unattended loops as
+a separate OS user (<code>crpdca</code>) holding one fine-grained token that is limited to three
+repositories (contents, pull requests, issues). Its sandboxes keep every model leaf and gate
+away from any git credential (ADR-0007), and <code>doctor</code> proves the split (<code>token-scope</code>,
+<code>loop-user</code>). Nothing in the template carries this, and three gaps remain even there:</p>
+<ul>
+<li><strong>A personal token is long-lived and tied to a person.</strong> It sits on disk for a quarter, and
+commits and pull requests carry a human identity, so bypass lists and review rules cannot
+tell the agent from the maintainer.</li>
+<li><strong>Write access to code is write access to CI.</strong> Without the Workflows permission a token
+cannot change <code>.github/workflows/**</code>, but it can still change the tests and build scripts
+those workflows run. A <code>pull_request</code> workflow on a branch in the same repository runs with
+that repository's secrets, so a pushed branch can exfiltrate them without touching a
+workflow file.</li>
+<li><strong>The files that govern the agent are not protected from it.</strong> <code>AGENTS.md</code>, <code>pdca.toml</code>,
+<code>scripts/</code>, the secret guard and the workflows are changed by the same pull requests as
+everything else, reviewed the same way.</li>
+</ul>
+<p>ADR-0021's driver container adds a fourth credential of the same kind: a deploy key with
+write access, which can change workflow files.</p>
+<h2 id="threat-model">Threat model</h2>
+<p>The design defends against one adversary: <strong>whoever controls content the loop reads</strong>, be
+it an issue, a comment, a dependency, model output or the target repository's own code.
+Gates run that code and git runs its hooks outside any leaf sandbox, so the adversary is
+taken to control the <strong>loop user</strong> and everything it runs, the driver included. In scope
+is any way for it to:</p>
+<ul>
+<li>change <code>main</code>, a listed target branch or a release tag without the maintainer's review,
+beyond the ordinary-code merges <code>merge</code> mode gives the App by design (section 3);</li>
+<li>reach an environment secret, a credential a workflow obtains through OIDC, or a release;</li>
+<li>obtain an App private key, the auditor's token, or a token beyond its loop's allowlist;</li>
+<li>change the files that govern the agent, or the checks that judge it;</li>
+<li>hide any of this from <code>doctor</code>, the minter or the n8n audit.</li>
+</ul>
+<p>Settings drift that the auditor can see is in scope whoever causes it: it fails on a
+loosened setting, an added collaborator or deploy key, or a credential stored where
+workflows can read it. Changes that only an admin can make and only the maintainer's login
+can see (a ruleset's full bypass list, another App installed on a personal account) are
+the maintainer's own actions; they are checked when the maintainer applies settings
+(section 6), not between runs.</p>
+<p>Out of scope, each an assumption the design rests on rather than a threat it defends:</p>
+<ul>
+<li><strong>The loop host.</strong> The loop user gains no privilege beyond its own (root, the key user,
+another loop user), and the host holds no credential of the maintainer's that the loop
+user can read. How a host is hardened, and how that is checked, is the <strong>loop-host
+baseline</strong>, a separate proposal
+(<a href="https://github.com/eduralph/pdca-harness/issues/965">#965</a>); this design only consumes its verdict
+(section 6). In practice: a dedicated host on which the maintainer's own keys and tokens
+never were.</li>
+<li><strong>The maintainer</strong>: their own machine, account and second factor, and their own actions
+on their repositories.</li>
+<li><strong>GitHub, n8n and ntfy themselves</strong>, and the hosts n8n and ntfy run on.</li>
+<li><strong>Denial of service.</strong> Stopping the loop, cancelling runs or making <code>doctor</code> fail costs
+time, not integrity.</li>
+<li><strong>The model provider's key.</strong> Each leaf holds the key it needs to call its model
+(section 1), so a leaf can leak it, for instance through a patch the publisher pushes.
+That key spends money and reaches no repository; it is limited and rotated at the
+provider, and keeping it out of the leaf is the separate model-key gateway's to do
+(decision Q4).</li>
+</ul>
+<p>Residuals the design accepts within scope are section 4's known limits. A weakness outside
+this model, or one already listed there, is recorded there rather than designed against.</p>
+<h2 id="design">Design</h2>
+<h3 id="1-identity-one-github-app-per-owner">1. Identity: one GitHub App per owner</h3>
+<p>Each owner the loops write to (getwyrd, Ralphovi, eduralph) gets its <strong>own</strong> GitHub App
+(working names <code>pdca-bot-getwyrd</code>, …), installed only on that owner and limited to the
+repositories of that owner's instances and targets.</p>
+<ul>
+<li>
+<p><strong>The private key is the long-lived credential.</strong> It signs the JWT that mints installation
+tokens for every installation of its App, so its reach is exactly that App's installation:
+one owner's listed repositories, with the permissions of section 2. One App per owner keeps
+a stolen key from reaching the other owners. The key is readable only by a separate key
+user, never by the loop user that runs the driver and its model leaves (section 5), rotated on a schedule (GitHub allows several active keys, so rotation has no gap),
+and revoked in the App settings if exposed. The key user holds the App's <strong>only</strong> key:
+GitHub offers no API that lists an App's keys, so <code>pdca setup-identity</code> and every
+rotation print the minter key's SHA-256 fingerprint for the maintainer to compare with
+the App settings page, which must show that key alone (two during a rotation). The App
+is registered by the maintainer's account, or by an organization whose only owner is the
+maintainer and which has no App managers (neither organization-wide nor for this App),
+so no one else can add a key. No API shows App managers or an App's keys, so this is a
+<strong>recurring manual attestation</strong>: at setup, at each rotation and at least every 30 days
+(n8n sends the reminder through ntfy), the maintainer checks both pages and records the
+date with <code>pdca setup-identity --attest</code>, which writes it to a file owned by the key user
+(the command runs through <code>sudo -u &lt;owner&gt;-keys</code> from the maintainer's own login, never
+as the loop user). The minter refuses to mint once that date is older than 35 days, and
+<code>doctor</code> reports it. Section 4's known limits record that the check is manual.</p>
+</li>
+<li>
+<p><strong>Tokens are short-lived.</strong> The driver mints installation tokens just in time, scoped down
+to the repositories the run touches and to <strong>exactly</strong> section 2's permissions (the
+minter names them in every token request, so a grant the installation gained by mistake,
+such as <code>workflows</code> or <code>administration</code>, never reaches a token; it also runs the
+installation check of section 6 itself before minting and refuses while that fails), and keeps them only in memory. A token lives one hour
+while a bundle runs for hours (the median was 6.1 hours in proposal 0001), so the driver's
+GitHub client mints a fresh one before each authenticated call once the current one is
+older than 50 minutes; a call that still meets an expired token re-mints once and retries.
+Model leaves and gates are not handed key or token. The driver never puts the token in its
+own environment: git gets it from a credential helper, invoked with
+<code>-c credential.helper= -c credential.helper=&lt;driver helper&gt;</code> so that the empty entry resets
+any system, global or repository helper that could otherwise store the token, and each
+<code>gh</code> call gets <code>GH_TOKEN</code> in that one subprocess's environment only, with <code>GH_CONFIG_DIR</code>
+set to an empty directory so no stored login can stand in for it. Every <code>gh</code> call also
+names its target explicitly (<code>--repo github.com/&lt;owner&gt;/&lt;repo&gt;</code>, or the full
+<code>repos/&lt;owner&gt;/&lt;repo&gt;/…</code> path for <code>gh api</code>) after checking it against the loop's
+repository allowlist, with <code>GH_HOST</code>, <code>GH_REPO</code> and <code>GH_ENTERPRISE_TOKEN</code> removed from its
+environment, so neither an inherited variable nor a leaf-edited remote can point it at
+another repository the token reaches.</p>
+<p><strong>Driver git and <code>gh</code> get a built environment, not an inherited one.</strong> Each subprocess
+starts from an empty environment plus an allowlist: a fixed <code>PATH</code> of root-owned
+directories, the fresh <code>HOME</code> below, locale variables, and the variables named in this
+section; everything else, <code>GIT_DIR</code>, <code>GIT_WORK_TREE</code>, <code>GIT_INDEX_FILE</code>,
+<code>GIT_OBJECT_DIRECTORY</code>, <code>GIT_ALTERNATE_OBJECT_DIRECTORIES</code> and <code>GIT_EXEC_PATH</code> among
+them, is absent, so nothing inherited can point git at another repository or another
+helper. The removals listed below are what that allowlist guarantees in particular.</p>
+<p><strong>Authentication never falls back.</strong> Every driver git call runs with
+<code>GIT_TERMINAL_PROMPT=0</code>, with <code>GIT_ASKPASS</code>, <code>SSH_ASKPASS</code> and every command-scope
+configuration variable (<code>GIT_CONFIG_PARAMETERS</code>, <code>GIT_CONFIG_COUNT</code>, <code>GIT_CONFIG_KEY_*</code>,
+<code>GIT_CONFIG_VALUE_*</code>) removed from its environment, so an inherited header or URL rewrite
+cannot ride along, and with every tracing variable removed too (<code>GIT_TRACE*</code>,
+<code>GIT_CURL_VERBOSE</code>, <code>GIT_TRACE_REDACT</code>, and for <code>gh</code> <code>GH_DEBUG</code>), since curl tracing with
+redaction off writes the <code>Authorization</code> header, token included, to a log, and with <code>-c core.askPass= -c credential.interactive=false</code>, so git has no prompt or askpass
+program to try after the helper. When the minter fails or refuses, the helper answers
+<code>quit=1</code>, which ends git's credential lookup, and the call fails; the driver stops the
+run rather than retrying with anything else. Remotes are plain <code>https://</code> URLs (section
+5), so no SSH path exists to fall back to.</p>
+<p><strong>Git configuration is not trusted either.</strong> A leaf can write the checkout's <code>.git/config</code>
+or the loop user's <code>~/.gitconfig</code> at any time after <code>doctor</code> ran, for example a
+<code>url.*.insteadOf</code> that redirects the push to another host. So <strong>every</strong> driver git call,
+authenticated or not (a commit runs hooks and trailer commands outside the leaf's
+namespace just as a push does), runs with <code>GIT_CONFIG_NOSYSTEM=1</code> and <code>GIT_CONFIG_GLOBAL</code>
+set to a root-owned, read-only file installed with the harness (a file the loop user
+could write would be no better than <code>~/.gitconfig</code>), with <code>HOME</code> pointed at a fresh empty directory created for that call and <code>NETRC</code>
+removed (git's HTTP layer reads <code>$HOME/.netrc</code> on its own, apart from any helper, so a
+<code>.netrc</code> a gate writes after <code>doctor</code> ran is never seen), pushes to an explicit <code>https://github.com/&lt;owner&gt;/&lt;repo&gt;.git</code> URL rather than a
+named remote, and is preceded by a check of the checkout's repository configuration (<code>.git/config</code>
+and any <code>config.worktree</code>) against an <strong>allowlist</strong>: only the keys a plain clone writes
+and the driver itself sets (<code>core.repositoryformatversion</code>, <code>core.filemode</code>, <code>core.bare</code>,
+<code>core.logallrefupdates</code>, <code>extensions.worktreeconfig</code>, <code>remote.&lt;name&gt;.url</code> and
+<code>.fetch</code>, <code>branch.&lt;name&gt;.remote</code> and <code>.merge</code>) are accepted, each only with its exact expected
+value (<code>remote.origin.url</code> the repository's <code>https://github.com/&lt;owner&gt;/&lt;repo&gt;.git</code>,
+<code>remote.origin.fetch</code> git's default refspec, <code>branch.&lt;name&gt;.remote</code> <code>origin</code> and
+<code>.merge</code> <code>refs/heads/&lt;name&gt;</code>, the <code>core.*</code> values a clone writes), and any other key or
+value fails the call. Driver fetches also name the URL and refspec explicitly, like
+pushes, so even a value the check accepted is not what steers them. A denylist would have to name every key that makes git run a program or contact a
+host (<code>trailer.*.cmd</code>, <code>filter.*</code>, <code>core.fsmonitor</code>, <code>url.*</code>, <code>http.*</code> and more), and
+would fail open on the first one it missed.</p>
+<p>A check made before a git call cannot protect that call if a leaf can rewrite the config
+in between. So the driver never runs git in a repository a leaf can write: it keeps its
+own clone, whose git directory lies outside every leaf's mount namespace, and takes a
+leaf's work into it as <strong>files of data</strong>: a leaf's output is today an uncommitted
+change that the publisher applies (<code>leaves.py</code>, <code>publish.py</code>), so the leaf hands over exactly one
+<strong>patch file</strong>, written inside its own namespace: it stages everything in its worktree
+(<code>git add -A</code>, which takes new untracked files too and leaves out ignored ones) and
+writes <code>git diff --cached --binary --no-ext-diff --no-textconv &lt;base&gt;</code>, so commits it
+made, staged and unstaged edits and new files all end up in one diff against the base it
+was given. No commits or refs cross over. The driver applies the patch with <code>git apply</code>
+in its own clone and requires the result to be exactly base plus patch: the tree it
+publishes is the one it built from that file, and nothing else the leaf produced can
+reach it. A fetch from the leaf's repository itself
+would not do, since the <code>git upload-pack</code> it starts reads that repository's
+configuration and can run programs from it (<code>core.alternateRefsCommand</code>, for one),
+outside the leaf's namespace; a patch is a plain file with no configuration. The configuration check above still runs on the driver's clone. It is not
+a boundary against the loop user itself: a gate, or a daemon a gate leaves behind, runs
+as that user, can rewrite the driver's clone and can reach the minter directly, which is
+why section 5 treats the loop user as possibly compromised and puts the boundary on
+GitHub's side. Against a leaf, which runs in its own namespace, the separate clone is the
+boundary. As defence in depth, every gate runs in a transient systemd scope that is
+stopped when the gate ends, so no process it started outlives it.
+Hooks are taken out of the checkout's hands too: a leaf that can write <code>.git/config</code> can
+also drop an executable into <code>.git/hooks/</code>, and the driver's git would run it outside the
+leaf's namespace, next to the minter. So every driver git call sets <code>core.hooksPath</code> to a
+root-owned directory holding only the hooks the driver runs (the secret guard's
+pre-commit, installed there from a reviewed copy), and the checkout's own hooks
+directory is never used. The helper is the last line: it runs with <code>credential.useHttpPath=true</code>
+and hands out a token only for host <code>github.com</code> and a path in the loop's repository
+allowlist, answering <code>quit=1</code> to anything else, so a redirect that slips past the check
+fails without the token leaving the machine. Every leaf starts with an environment scrubbed
+of GitHub and git credentials (<code>GH_TOKEN</code>, <code>GITHUB_TOKEN</code>, <code>GH_ENTERPRISE_TOKEN</code>,
+<code>GITHUB_ENTERPRISE_TOKEN</code>, <code>GIT_ASKPASS</code>, <code>SSH_ASKPASS</code>, <code>GIT_CONFIG_*</code>, the minter
+socket's path), with <code>GH_CONFIG_DIR</code> pinned to an empty, read-only directory (so neither
+<code>~/.config/gh</code>, an <code>XDG_CONFIG_HOME</code> elsewhere nor a profile setting can supply a stored
+login) and <code>GIT_TERMINAL_PROMPT=0</code>, while
+the model provider's key it needs (<code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>) stays, in its own PID namespace
+so it cannot read other processes' environments (section 5; ADR-0007's sandbox rules
+stand).</p>
+</li>
+<li>
+<p><strong>The human is the author and signs off; the bot commits.</strong> A token only authenticates the
+push and the API calls; the commit object keeps whatever identity git is configured with.
+The person who runs the loop sets the design, scope and acceptance, answers for the output
+and certifies the Developer Certificate of Origin; a bot can do none of this and cannot hold
+copyright. So that person is the commit <strong>author</strong>, and the <code>Signed-off-by</code> trailer names
+the same person. Both come from a required <code>[publisher].signoff = &quot;Name &lt;email&gt;&quot;</code> in
+<code>pdca.toml</code>. The App's bot identity is the <strong>committer</strong> (<code>pdca-bot-&lt;owner&gt;[bot]</code>,
+<code>&lt;bot-user-id&gt;+pdca-bot-&lt;owner&gt;[bot]@users.noreply.github.com</code>), so the history still
+records which machine identity made and pushed each commit; GitHub shows these as
+&quot;authored by <human>, committed by pdca-bot-<owner>&quot;. Every driver commit also carries an
+<code>Assisted-by: pdca-harness (&lt;model&gt;)</code> trailer that marks agent involvement without claiming
+authorship (not <code>Co-authored-by</code>, which would).</p>
+<p>The driver passes the identities per command with <code>git -c</code> and the <code>GIT_AUTHOR_*</code> and
+<code>GIT_COMMITTER_*</code> variables, never through the checkout's config. Because <code>git commit -s</code>
+and <code>git merge --signoff</code> take the trailer from the <em>committer</em>, which is now the bot, the
+driver stops using them and adds the trailers explicitly at every commit site: publish,
+records and revert commit with <code>git commit --trailer &quot;Signed-off-by: &lt;signoff&gt;&quot; --trailer &quot;Assisted-by: ...&quot;</code>, and the integration merges run <code>git merge --no-ff --no-commit</code>
+followed by that same <code>git commit</code> (<code>git merge</code> itself has no <code>--trailer</code> option; <code>--no-ff</code>
+keeps a fast-forward from leaving nothing to commit).</p>
+<p>One commit is made by GitHub, not the driver: the merge commit <code>gh pr merge</code> creates in
+<code>merge</code> mode with the default <code>merge_method = &quot;merge&quot;</code>. It carries no content of its own
+(its tree is the merge of two reviewed or checked parents) and no authorship, so it gets
+no sign-off, as common DCO checkers already exempt merge commits. The exemption is
+narrow and checked against an authenticated fact: the <code>dco</code> check and the auditor accept
+a commit without sign-off only when it is the <code>merge_commit_sha</code> GitHub reports for a
+merged pull request into that branch <strong>and</strong> has two parents (for a rebase merge,
+<code>merge_commit_sha</code> names the last rebased content commit, which needs its sign-off like
+any other); any other unsigned commit fails. <code>squash</code> would
+instead write a new commit under the PR author's name from the PR title and body, so
+<code>merge</code> mode accepts only <code>merge_method = &quot;merge&quot;</code> or <code>&quot;rebase&quot;</code>, and <code>repo-settings.py</code>
+refuses <code>squash</code>. The driver records the line's tip
+before the merge and, if either the merge or the commit step fails, runs <code>git merge --abort</code>
+and resets to that
+tip, so no half-made merge is left for the next fold.</p>
+<p>The same applies where <code>merge</code> mode brings a PR that fell behind up to date: today the
+driver calls <code>gh pr update-branch</code>, which makes GitHub write a merge commit with no human
+author or sign-off, and the <code>dco</code> check would reject it. A local merge of the base would
+not work either: when the base gained a workflow change, pushing that merge commit
+counts as a workflow edit, which the App's token may not make. The driver therefore
+<strong>rebases</strong> the PR branch onto the new base when the base gained no workflow change since
+the branch's merge base: each commit is re-created with its author, trailers and the bot
+as committer, and the driver pushes with <code>--force-with-lease</code> to the commit it rebased
+from. The driver namespaces allow force-pushes for this, as <code>pdca-integration/*</code> already
+does; the push dismisses stale approvals as usual. When the base <strong>did</strong> gain a workflow
+change, GitHub refuses even the rebased push to a token without the Workflows permission,
+so the driver does not try: it reports the PR as needing the maintainer, who refreshes it
+with GitHub's &quot;Update branch&quot; in rebase mode, which keeps each commit's author and
+<code>Signed-off-by</code> and so passes the <code>dco</code> check. A rebase that conflicts is aborted and the
+PR reported, never pushed half-done. The driver records the branch's tip before the
+rebase and the rebased tip after it, persists both in the instance state, and when the
+push fails or its result is unclear (a lease race, a network error, a ruleset refusal)
+it reads the remote head and acts on what it finds: the rebased tip means the push
+landed, so the local branch moves there and the state records success; the old tip
+means it did not, so the local branch is reset to it; anything else means another
+writer, so the run stops and reports the PR. Nothing touches the branch until that is
+settled. <code>gh pr update-branch</code> is no longer used.</p>
+<p><code>doctor</code> fails when <code>signoff</code> is missing or names a bot (a name, or an email's local part,
+ending in <code>[bot]</code>; a human's private <code>&lt;id&gt;+&lt;login&gt;@users.noreply.github.com</code> address is
+fine and can match the author like any other). The template's <code>dco</code> check requires a <code>Signed-off-by</code>
+whose email matches the commit author's, the rule common DCO checkers apply, and rejects
+one that names a bot, so a commit signed off only by a bot cannot merge. Dependabot's PRs
+are the one exception: when the PR was opened by the Dependabot App (an authenticated
+fact, unlike the commit fields), the check accepts commits authored by <code>dependabot[bot]</code>
+with whatever committer and sign-off they carry (today <code>GitHub &lt;noreply@github.com&gt;</code> and
+<code>Signed-off-by: dependabot[bot] &lt;support@github.com&gt;</code>); the maintainer's merge is the
+human certification there. A bot sign-off is accepted in that case and in no other.
+The committer field
+and the <code>Assisted-by</code> trailer are <strong>advisory</strong>: git identities are unsigned strings that
+whoever pushes can set, so a stolen App token could write any name and drop the trailer.
+GitHub records authenticated <em>who opened the PR</em>, not who pushed each commit. The
+auditor's claim is therefore narrow: it flags a PR opened by the agent App whose commits
+lack the trailer or claim a committer other than the bot, with one exception: commits
+re-created by GitHub's &quot;Update branch&quot; in rebase mode (section 1) carry GitHub as
+committer, and the auditor accepts that only when the PR's timeline shows the maintainer
+updating the branch (an authenticated event) and the commits still carry their author,
+<code>Signed-off-by</code> and <code>Assisted-by</code>. A commit the App pushes to a PR
+someone else opened is not attributable from the PR data; the driver never pushes to a PR
+it did not open, and per-push attribution would need webhook or audit-log retention, which
+this proposal does not add. Commits carry the human's
+name without the human's signing key, so they stay unsigned; with GitHub's vigilant mode
+on they show as &quot;Unverified&quot;, and the committer field and trailer are what mark them as the
+loop's. A ruleset that requires signed commits cannot be used on branches the loop pushes to.</p>
+</li>
+<li>
+<p>The Apps replace the personal token of ADR-0006 and the deploy key of ADR-0021 §4.</p>
+</li>
+</ul>
+<h3 id="2-permissions">2. Permissions</h3>
+<table>
+<thead>
+<tr>
+<th>Permission</th>
+<th>App</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Contents</td>
+<td>read &amp; write</td>
+<td>push driver branches (this also covers tags and releases; section 3 fences those)</td>
+</tr>
+<tr>
+<td>Pull requests</td>
+<td>read &amp; write</td>
+<td>open and update pull requests</td>
+</tr>
+<tr>
+<td>Issues</td>
+<td>read &amp; write</td>
+<td>backlog comments, labels, cleanup</td>
+</tr>
+<tr>
+<td>Checks, Commit statuses</td>
+<td>read</td>
+<td>read a PR's check rollup (<code>gh pr checks</code>), which <code>merge</code> mode's merge gate needs</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>read</td>
+<td>mandatory</td>
+</tr>
+<tr>
+<td>Workflows</td>
+<td><strong>none</strong></td>
+<td>GitHub refuses a push that creates or changes <code>.github/workflows/**</code></td>
+</tr>
+<tr>
+<td>Administration, Secrets, Environments, Actions, Pages, Members</td>
+<td><strong>none</strong></td>
+<td>no settings, protection, secrets or CI control</td>
+</tr>
+</tbody>
+</table>
+<p>A second, <strong>read-only auditor App</strong> per owner (<code>pdca-auditor-&lt;owner&gt;</code>, private like the agent
+App, so no one else can install it)
+checks the settings the agent App must not be able to read (section 6). It has no write
+permission of any kind. Through the secrets APIs its key reveals only the <em>names</em> of
+secrets, never their values; but its <code>Actions: read</code> also reaches workflow logs and
+artifacts, which can hold secret-derived data GitHub's masking misses, so a stolen auditor
+key is treated as a confidentiality incident, not a harmless one (see the security impact):</p>
+<table>
+<thead>
+<tr>
+<th>Permission</th>
+<th>Auditor</th>
+<th>Reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Administration</td>
+<td>read</td>
+<td>immutable releases, the Actions workflow-permission settings, and repository self-hosted runners</td>
+</tr>
+<tr>
+<td>Organization: Self-hosted runners</td>
+<td>read</td>
+<td>organization runners available to the repository (getwyrd, Ralphovi)</td>
+</tr>
+<tr>
+<td>Pages</td>
+<td>read</td>
+<td>the Pages build type (<code>GET /repos/{repo}/pages</code>), for the Pages rule of section 4</td>
+</tr>
+<tr>
+<td>Pull requests</td>
+<td>read</td>
+<td>PR authors, commits, <code>merge_commit_sha</code> and timelines, for the DCO and attribution checks of section 1</td>
+</tr>
+<tr>
+<td>Organization: Members</td>
+<td>read</td>
+<td>the organization's owners (<code>GET /orgs/{org}/members?role=admin</code>), for the sole-owner check of section 6</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>read</td>
+<td>names of repository secrets, and of organization secrets visible to the repository (<code>GET /repos/{repo}/actions/organization-secrets</code>)</td>
+</tr>
+<tr>
+<td>Environments</td>
+<td>read</td>
+<td>names of environment secrets</td>
+</tr>
+<tr>
+<td>Variables</td>
+<td>read</td>
+<td>repository Actions variables and organization variables visible to the repository, compared with the maintainer's allowlist</td>
+</tr>
+<tr>
+<td>Dependabot secrets</td>
+<td>read</td>
+<td>names of the repository's Dependabot secrets, and of organization Dependabot secrets visible to it</td>
+</tr>
+<tr>
+<td>Organization: Organization dependabot secrets</td>
+<td>read</td>
+<td>which organization Dependabot secrets are visible to the repository (getwyrd, Ralphovi)</td>
+</tr>
+<tr>
+<td>Actions</td>
+<td>read</td>
+<td>environments and their protection rules; waiting runs, pending deployments and their approvals (the approval baseline of section 4)</td>
+</tr>
+<tr>
+<td>Deployments</td>
+<td>read</td>
+<td>deployment history, compared with the approval baseline of section 4</td>
+</tr>
+<tr>
+<td>Contents</td>
+<td>read</td>
+<td>workflow files for the audit of section 4, tags and releases</td>
+</tr>
+<tr>
+<td>Attestations</td>
+<td>read</td>
+<td>the provenance attestations of release assets (<code>gh attestation verify</code>)</td>
+</tr>
+<tr>
+<td>Discussions</td>
+<td>read</td>
+<td>the discussions copy of section 4</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>read</td>
+<td>mandatory; also rulesets</td>
+</tr>
+</tbody>
+</table>
+<h3 id="3-rulesets-and-code-owners-template-repo-settingspy">3. Rulesets and code owners (template <code>repo-settings.py</code>)</h3>
+<p>Everything here works on GitHub's free plan; PDCA cannot assume a paid one. <code>main</code> in this
+proposal means the instance's <code>[project].default_branch</code> (default <code>main</code>); <code>repo-settings.py</code>,
+the environment policies and the <code>doctor</code> rows all take the name from there.</p>
+<ul>
+<li>
+<p><strong>Public repositories only.</strong> Branch protection and rulesets are enforced on public
+repositories on every plan, but not on private repositories of a free personal account. The
+App is therefore installed only where they are enforced; <code>doctor</code> fails an
+installation that includes a repository where they are not. A private repository's loop
+keeps publishing from the maintainer's own login in <code>stack</code> mode, as today.</p>
+</li>
+<li>
+<p><strong><code>main</code> is reached only through a pull request.</strong> It cannot be deleted or force-pushed
+(the ruleset carries deletion and non-fast-forward restrictions, needed because the
+configured base need not be GitHub's undeletable repository default). The same ruleset
+covers every other branch a brief may target (<code>Repo + branch target</code>, such as
+<code>release/1.x</code>): <code>repo-settings.py</code> takes them from <code>[publisher].target_branches</code>
+(default: only <code>main</code>), and the driver refuses a brief whose target is not listed there
+before writing anything. No bypass for the App, required status
+checks from <code>.github/required-checks.txt</code> with the strict policy (the PR must be up to date
+with its base branch, <code>main</code> or the listed target it merges into, so every check reruns
+on the current base), and <strong>code-owner review</strong> as the review rule, with
+no general approval count. <code>CODEOWNERS</code> names the maintainer; only users and teams can be
+code owners, so the App can never satisfy that review, whether or not GitHub counts an
+App's approval as a review. The rule also sets <strong>dismiss stale approvals on push</strong>, so a
+push the App makes after the maintainer's approval voids that approval instead of riding on
+it. It does not set &quot;require approval of the most recent push&quot;: that demands a human
+approval of every App push and would block <code>merge</code> mode's ordinary PRs, which carry no
+required review at all.</p>
+</li>
+<li>
+<p><strong>What <code>CODEOWNERS</code> covers follows the instance's <code>[driver].wave_mode</code>.</strong> PDCA's opt-in
+<code>merge</code> mode merges each non-final wave's PR itself so the next wave can build on it (the
+final wave's PR stays a draft for the maintainer); <code>stack</code> mode, the default, merges nothing.</p>
+<table>
+<thead>
+<tr>
+<th><code>wave_mode</code></th>
+<th><code>CODEOWNERS</code> covers</th>
+<th>The App can merge</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stack</code> (default)</td>
+<td>everything (<code>*</code>)</td>
+<td>nothing: <code>main</code> and every listed target branch carry an update restriction whose only bypass actor is the maintainer (pull-request mode), so even an approved PR is merged by the maintainer, not the App</td>
+</tr>
+<tr>
+<td><code>merge</code></td>
+<td>the files that govern or run the agent (list below)</td>
+<td>any PR that touches no governing file, once its required checks pass; a PR touching a governing file still waits for the maintainer</td>
+</tr>
+</tbody>
+</table>
+<p>GitHub does not know a PR's wave position, so &quot;the final wave stays a draft&quot; is the
+driver's convention, not a rule GitHub enforces: in <code>merge</code> mode a driver bug or a stolen
+App key can mark the final PR ready and merge it like any other. The enforced boundary in
+<code>merge</code> mode is the governing set, not the final wave. This is part of the trade below.</p>
+<p>The governing set in <code>merge</code> mode is everything the next run executes or obeys, not only
+CI: <code>CODEOWNERS</code>, <code>.github/**</code>, <code>.secret-guard/**</code>, <code>.pre-commit-config.yaml</code>, <code>pdca.toml</code>,
+<code>AGENTS.md</code>, <code>CLAUDE.md</code>, the harness code and its packaging (<code>src/pdca_harness/**</code>,
+<code>pyproject.toml</code>, <code>Makefile</code>, <code>scripts/**</code>, <code>copier.yml</code> and the copier answers file), the prompts and
+hooks the leaves and gates run with (<code>agents/**</code>, <code>engine/**</code>, <code>process/**</code>, <code>templates/**</code>),
+every instruction file an agent tool reads at any depth, including the ones that take
+precedence over <code>AGENTS.md</code> (<code>**/AGENTS*.md</code>, which covers <code>AGENTS.override.md</code>,
+<code>**/CLAUDE*.md</code>, <code>**/GEMINI*.md</code>, <code>**/.claude/**</code>, <code>**/.codex/**</code>, <code>**/.gemini/**</code>, the
+directory entries themselves (<code>**/.claude</code>, <code>**/.codex</code>, <code>**/.gemini</code>, so adding one as a
+symlink is a governed change too), and
+the instruction and settings paths of every other family <code>families.py</code> configures, which
+<code>doctor</code> takes from that registry so a new family cannot be missed), and every document those prompts tell the agents to obey (<code>docs/**</code> and
+<code>PCDA/**</code> in an instance, which today covers <code>docs/INTEGRATION.md</code>, <code>docs/principles.md</code>,
+<code>docs/fork-discipline.md</code> and <code>PCDA/quality-cycle.md</code>). Without this, a merged PR could
+change the driver that holds the App key, switch off a gate or rewrite the agents'
+instructions before the maintainer sees it. Because prompts gain references over time,
+<code>doctor</code> follows references transitively: starting from every instruction file above and
+the files under <code>agents/**</code>, it collects every repository path they name, then
+every path <em>those</em> files name, until nothing new appears, and fails when any file in that
+closure is not covered by <code>CODEOWNERS</code>. <code>CODEOWNERS</code> itself, and every directory on its
+path, must be a regular tree entry, never a symlink: GitHub reads the file at its fixed
+path without following symlinks, so a symlinked <code>CODEOWNERS</code> would protect nothing while
+a <code>doctor</code> that followed it would believe otherwise. A path counts as named when it appears literally,
+as a Markdown link or a backticked repository path. Symlinks are followed too: a governed
+path that is a symlink, at any level of its directories, puts its resolved in-repository
+target into the closure, recursively, and <code>doctor</code> fails when that target is not covered
+by <code>CODEOWNERS</code> (a symlink pointing outside the repository fails outright), since
+otherwise a PR could change the governing content through the target without touching
+any governed path. Literal names are the only reference syntax
+instruction files may use. An indirect reference (a path held in a variable or an
+environment setting, or built at run time) cannot be followed, so instruction files must
+not use one: they are themselves governing files, so adding one needs the maintainer's
+review, and the review rubric rejects it. One already present when the App is installed
+is the maintainer's to find; section 4's known limits record this. In a
+target repository the set is its <code>.github/**</code>, <code>CODEOWNERS</code>, the same instruction files
+at any depth (<code>**/AGENTS*.md</code>, <code>**/CLAUDE*.md</code>, <code>**/GEMINI*.md</code>, <code>**/.claude/**</code>,
+<code>**/.codex/**</code>, <code>**/.gemini/**</code>, and the entries <code>**/.claude</code>, <code>**/.codex</code>,
+<code>**/.gemini</code> themselves) with the
+transitive closure of the files they name, and the implementation of its required checks:
+CI configuration, build and test-runner configuration and scripts, not the application
+source those checks build and test (that is the ordinary code <code>merge</code> mode merges).</p>
+<p><code>doctor</code> and <code>repo-settings.py check</code> read <code>wave_mode</code> and <strong>fail</strong> when <code>CODEOWNERS</code> does
+not cover the set its mode requires; the driver re-reads <code>CODEOWNERS</code> from the PR's own base
+branch before every merge (GitHub applies the base branch's file, so <code>main</code> and each listed
+target branch are checked separately) and refuses to merge while it is short. It also inspects the PR's tree before merging and
+refuses, in <code>merge</code> mode, any PR that adds, changes or removes a symlink or a gitlink
+(a submodule entry, mode <code>160000</code>) anywhere, or that touches <code>.gitmodules</code>: a new symlink
+can turn an ordinary directory into a governed one, and a submodule update replaces every
+file under its mount path while Git and GitHub see only the one gitlink, so <code>CODEOWNERS</code>
+patterns written for files inside it (<code>vendor/policy/AGENTS.md</code>) never match; such a PR
+waits for the maintainer. Coverage is judged on the file GitHub actually
+uses, not on a local parse: the check takes the first of <code>.github/CODEOWNERS</code>,
+<code>CODEOWNERS</code> and <code>docs/CODEOWNERS</code> that exists on that branch (GitHub's order), requires
+it to be under GitHub's 3 MB limit, and requires
+<code>GET /repos/{repo}/codeowners/errors?ref=&lt;branch&gt;</code> (Contents: read) to report no
+errors, since GitHub ignores a file that is too large and any entry it cannot parse or
+whose owner it cannot resolve.</p>
+<p><code>merge</code> mode trusts the agent with ordinary code by definition: a non-final wave can change
+an existing test's assertions and reach <code>main</code> without review, to be seen only when the
+maintainer reviews the final wave. That is the trade the maintainer opts into. Instances
+that cannot accept it stay in <code>stack</code> mode, or add <code>tests/**</code> to <code>merge</code> mode's governing
+set, so that any PR touching a test waits for the maintainer.</p>
+</li>
+<li>
+<p><strong>Driver branches</strong>: a branch ruleset lets the App create and update only the namespaces
+the driver itself uses, and refuses every other branch name to it, except <code>main</code> and the
+listed target branches, which carry <code>main</code>'s pull-request ruleset instead (so <code>merge</code>
+mode can merge a non-final PR into <code>release/1.x</code> the same way as into <code>main</code>). That
+ruleset also restricts their <strong>creation</strong>, with the maintainer as the only bypass actor,
+because the pull-request rule governs updates, not a branch's first push; and
+<code>repo-settings.py</code> refuses to install the App while a listed target does not exist yet. <code>repo-settings.py</code>
+derives the list from the instance's configuration rather than hard-coding it: the prefixes
+of <code>[publisher].fix_branch_pattern</code> and <code>feature_branch_pattern</code> (defaults <code>fix/*</code>,
+<code>enhancement/*</code>; force-pushes allowed, for the rebase that refreshes a PR in section 1),
+<code>pdca-integration/*</code> for stacked batches (force-pushes allowed there, as
+<code>integrate.py</code> requires), <code>revert/*</code> for <code>pdca revert</code>, the bug track's branches, and
+<code>[records].branch</code> (default <code>records/*</code>) when records are published as pull requests, and
+<code>pdca-doctor/*</code> for the probe of section 6. Every configured pattern must start with a
+fixed, non-empty prefix ending in <code>/</code> (<code>fix/</code>, not <code>{id}-{slug}</code>) that overlaps neither
+<code>main</code> nor another protected name; <code>repo-settings.py</code> refuses to apply a ruleset otherwise,
+since an empty prefix would open every branch name to the App. A brief's <code>Onto branch</code>
+(stacking on an existing PR, #54) is published by the App only when that head lies in one
+of these namespaces on a repository the App is installed on <strong>and</strong> its open PR was
+opened by this App (the PR's author, an authenticated fact), so the App never pushes to a
+PR a human or another bot opened and the attribution rule of section 1 holds; any other head, such as
+<code>origin/feature/x</code>, a branch on a third remote or another author's PR, is refused by the driver before it
+writes anything, with a message to publish that fix from the maintainer's login, so the
+path fails closed instead of meeting a ruleset rejection mid-publish. <code>doctor</code> <strong>fails</strong> when a
+configured pattern falls outside the ruleset, so a renamed pattern blocks the run before a
+publish would fail.</p>
+<p><strong>Dependabot</strong> keeps its branches because a bypass applies only to the ruleset that grants
+it: the general branch restriction excludes <code>dependabot/**</code>, and a separate ruleset covers
+exactly <code>dependabot/**</code> with the same creation and update restriction and one bypass actor
+besides the maintainer, the Dependabot App (an <code>Integration</code> with GitHub's fixed
+Dependabot App id). <code>dependabot/**</code> thus stays closed to the agent App, and <code>doctor</code>'s
+namespace check treats the two rulesets as one composition: every branch name outside the
+driver namespaces must be restricted by exactly one of them. Dependabot's PRs then reach <code>main</code> through
+the same pull-request rule as any other.</p>
+</li>
+<li>
+<p><strong>No push rulesets.</strong> Rulesets that block file paths on push are not assumed. Instead:</p>
+<ul>
+<li>Without the Workflows permission the App cannot change <code>.github/workflows/**</code>, so every
+guard whose logic is written inline in its workflow file is out of its reach as it is
+(in the project template: <code>docs-immutability</code>, <code>dco</code>, <code>require-linked-issue</code>).
+A fix that itself changes <code>.github/workflows/**</code> therefore cannot be published by the
+App at all. The driver detects that before writing anything (the patch touches a path
+under <code>.github/workflows/</code>), publishes nothing and records the fix as needing the
+maintainer, who publishes it from their own login in an attended run; no half-made
+branch or local publication state is left for the next fold.</li>
+<li>Code-owner review covers all of <code>.github/**</code> in both modes, so a change to a script a
+workflow runs (for example <code>.github/docs-check/*.py</code>) always needs the maintainer.</li>
+<li>Required checks that run scripts take them from the base commit, not from the pull
+request's checkout, so even an approved change cannot make its own check pass by
+changing the checker in the same PR. That means the checker's <strong>whole closure</strong>, not just
+its entry script: the job checks out the base commit into its own directory and runs the
+checker, its helpers and its test runner from there, treating the pull request's tree as
+data. The tests themselves are the pull request's (they are what it changes), so a
+base-loaded <code>test-inventory</code> check fails when the pull request deletes, renames, skips or
+marks as expected-failure a test that exists on the base; such a pull request waits for
+the maintainer in both modes. The template's <code>docs-check</code>, <code>render-check</code> and
+<code>template-test</code> move to this pattern.</li>
+</ul>
+</li>
+<li>
+<p><strong>Tags and releases.</strong> A tag ruleset on <code>refs/tags/**</code> restricts creation, update and
+deletion to the maintainer, with <strong>no bypass for anyone else</strong>, GitHub Actions included.
+<strong>Immutable releases</strong> are on for every repository (<code>PUT /repos/{repo}/immutable-releases</code>;
+generally available since October 2025, on every plan, private repositories included): a
+published release's tag and assets cannot change, its tag name can never be reused once
+deleted, and GitHub records an attestation that <code>gh release verify</code> and
+<code>gh release verify-asset</code> check.</p>
+<p>The maintainer releases by pushing a tag (<code>v*</code>) from their own login. A release workflow
+triggered by that tag push builds the assets, signs a build-provenance attestation for
+each (<code>actions/attest-build-provenance</code>), and creates, fills and publishes the release in
+one job. That job runs in a <code>release</code> environment whose deployment policy admits only <code>v*</code>
+tags and which requires the maintainer's approval, so its <code>id-token: write</code> and
+<code>attestations: write</code> are reachable from nothing the App can create (section 4). There
+is no manual asset upload, because a manually uploaded asset would carry no attestation.</p>
+<p><code>Contents: write</code> still lets the App create or publish a release on that tag in the
+seconds before the workflow does, or publish the workflow's draft early, before all its
+assets are attached. The release API names only a release's creator (<code>author</code>), not who
+published it, so publication by the workflow cannot be proven; what the auditor checks
+instead is completeness and provenance. The release workflow builds every asset first and
+attests a manifest (<code>SHA256SUMS</code>) that lists them all, and the auditor fails on a release
+whose author is not <code>github-actions[bot]</code>, that lacks the attested manifest, whose assets
+differ from the manifest in either direction (the manifest itself excluded from that
+comparison, since it cannot list its own checksum; it needs its own provenance
+attestation instead), or that holds any asset
+without a provenance attestation from the release workflow at that tag, and consumers
+verify with <code>gh attestation verify --signer-workflow &lt;release workflow&gt; --source-ref refs/tags/&lt;tag&gt; --deny-self-hosted-runners</code>, which an asset the App supplied
+cannot pass. That needs <code>gh</code> 2.102.0 or later: older versions match <code>--signer-workflow</code>
+as a prefix, so a workflow named <code>release.yml-evil.yml</code> would pass for <code>release.yml</code>
+(GHSA-wjmr-j3rp-mh2g), and before 2.97.0 the identity match also mishandles regex
+metacharacters (GHSA-mm27-mwq9-fr5g). The auditor and the documented consumer check read
+<code>gh --version</code> first and refuse to verify with an older one. Path and ref alone do not prove the release went through the approved path:
+an old workflow with <code>actions: write</code> could dispatch the release workflow on an existing
+tag whose older copy of that workflow lacked the environment. So the release workflow is
+triggered by tag pushes only (no <code>workflow_dispatch</code>), and the auditor and the documented
+consumer check also require the attestation certificate's build trigger to be <code>push</code>,
+read from <code>gh attestation verify --format json</code>; only the maintainer can push a tag. A
+trigger alone is not enough either, since an old workflow with <code>actions: write</code> can
+re-run a historical tag-push run, which keeps its original event, ref and SHA. So the
+auditor also binds each attestation to an approved run: the certificate names the run
+and attempt that signed it, and that attempt must be one n8n recorded as approved by the
+maintainer in the <code>release</code> environment (section 4's approval poll); an attestation from
+any other attempt fails. Migration deletes the tags of releases it deletes, so no old tag
+is left whose historical run could be re-run. Because
+immutability would lock such a release, the response is to delete it and release under
+the next version number.</p>
+<p>Turning immutability on protects only releases published afterwards; older ones keep
+<code>immutable: false</code>, and <code>Contents: write</code> can still replace their assets. A digest
+snapshot checked now and then cannot close that, since an asset can be swapped and
+restored between two checks. So before the agent App is installed on a repository, every
+mutable release there is either republished, which makes it immutable, or deleted, and the
+auditor fails on any mutable release from then on. <code>repo-settings.py</code> lists the releases
+concerned (for the repositories switched on, 14.11.2026).</p>
+<p>Immutability leaves a release's title and notes editable and the release deletable; with
+<code>Contents: write</code> the App could do either. That is accepted: downloads are trusted through
+the attestation, not the notes, and a deletion is visible in the audit log and cannot be
+replaced under the same tag.</p>
+</li>
+</ul>
+<h3 id="4-ci-privilege-enforced-by-settings-never-by-workflow-content">4. CI privilege: enforced by settings, never by workflow content</h3>
+<p><strong>The principle.</strong> A push runs the workflow files <em>of the pushed branch</em>. The App cannot
+change a workflow file, but it can point a driver branch at any commit in the repository's
+history and push there, which runs whatever workflow that old commit carried. So no
+protection may depend on what a workflow file says: every privilege a workflow could use is
+fenced by a repository or organization <strong>setting</strong> that GitHub enforces whatever the file
+says, and the auditor (section 6) checks those settings. Reading workflow files remains a
+review aid, never the gate.</p>
+<ul>
+<li>
+<p><strong>Every environment is fenced, whatever it holds.</strong> An environment that holds no secret
+can still be an OIDC trust anchor (below), so the rules here apply to every environment
+in the repository, not only to those with secrets.</p>
+</li>
+<li>
+<p><strong>Secrets live only in environments.</strong> No repository secret, and no organization secret
+visible to a repository the App is installed on (an organization secret cannot be put
+behind an environment). Every environment, whether it holds a secret, anchors an OIDC
+trust or deploys Pages, has a deployment policy that admits only <code>main</code> and the
+listed target branches (<code>[publisher].target_branches</code>, protected like <code>main</code>, section 3)
+or, for <code>release</code>, only <code>v*</code> tags, so a job on a driver branch gets nothing however its file is
+written. Every environment also <strong>requires the maintainer's approval</strong>, with no exception. Each environment also sets <code>prevent_self_review: false</code>, since the maintainer
+is the only reviewer and also the one who pushes tags and dispatches runs (with it on,
+such runs would wait for ever), and administrator bypass off (&quot;Allow administrators to
+bypass configured protection rules&quot;): by default GitHub lets an administrator start
+waiting jobs past the protection rules, which would release secrets and OIDC tokens with
+no approval recorded and no cumulative review. No API sets or reads that setting (neither
+the REST environment endpoints nor GraphQL's <code>updateEnvironment</code>, checked 20.11.2026), so
+<code>repo-settings.py</code> cannot set it and the auditor cannot see it: when <code>repo-settings.py</code>
+creates an environment, it stops until the maintainer has turned bypass off in that
+environment's settings and confirmed it, and records the confirmation. Only an admin can
+turn it back on, and the maintainer is the only human with write access (section 6), so
+this is an admin-only change of the threat model's kind, checked when the maintainer
+applies settings; section 4's known limits record that it is manual. A deployment policy alone is not enough: any
+workflow token with <code>actions: write</code>, including one from an old commit on a driver branch,
+can re-run an earlier run whose ref was <code>main</code>, and the re-run passes the policy while
+executing that earlier commit's workflow. GitHub asks for approval again on every run
+and re-run of a job in a protected environment, and the request names the commit; the
+maintainer approves only runs on the current head of the line the run belongs to (<code>main</code>
+or a listed target branch) or on the tag being released.
+Approval is also the <strong>review boundary</strong> for what the job executes: a privileged job
+builds and runs the whole tree, not only its workflow file. In <code>stack</code> mode every commit on
+<code>main</code> and on the listed target branches passed the maintainer's review. In <code>merge</code> mode, App PRs before the final wave can
+merge unreviewed source, and those merges sit in the final PR's base, not its
+diff. So the maintainer approves an environment run only after a <strong>cumulative</strong> review of
+the run's line (<code>main</code>, the listed target branch it runs on, or the line a release tag
+maps to) from the last commit they approved for a privileged run on that line up to the
+commit asking for approval, and never on a head that holds App merges after it. The baseline must come
+from outside both the loop user, which may be compromised, and GitHub's run and
+deployment records, which an old workflow with <code>actions: write</code> or <code>deployments: write</code>
+can delete or inactivate. So the <strong>n8n auditor keeps it in its own store</strong> (an n8n data
+table, per repository and environment), which neither the loop user nor any GitHub token
+can write:</p>
+<ul>
+<li>Baselines are kept <strong>per line</strong>: one for <code>main</code> and one for each listed target branch
+(<code>[publisher].target_branches</code>, section 3), per environment. A run on a branch uses
+that branch's baseline. A release tag's line is never guessed from ancestry, since one
+commit can be reachable from several lines: <code>[publisher].release_lines</code> maps tag
+patterns to lines (default: every <code>v*</code> tag to <code>main</code>; for example <code>v1.*</code> to
+<code>release/1.x</code>). A tag must match <strong>exactly one</strong> pattern; there is no precedence to
+get wrong, so the default <code>v*</code> entry has to be narrowed (for example to <code>v[2-9]*</code>) when a
+line takes <code>v1.*</code>. n8n uses that line's baseline. A tag that matches no pattern or more
+than one, or whose commit is not on its mapped line, gets no range and is flagged. Parallel release lines such as <code>release/1.x</code> and <code>release/2.x</code> therefore each
+advance on their own.</li>
+<li>The maintainer sets each first baseline when the App is installed.</li>
+<li>n8n polls for waiting runs every few minutes (<code>GET …/actions/runs?status=waiting</code> and
+<code>…/pending_deployments</code>, Actions: read), and for each one sends the range to review
+through ntfy: the exact command for a complete local diff
+(<code>git fetch</code> then <code>git diff &lt;baseline&gt; &lt;sha&gt;</code>), which is the review reference, and the
+<code>compare/&lt;baseline&gt;...&lt;sha&gt;</code> page only as a convenience. The web page caps a diff at 300
+files and truncates large files, so when the range exceeds what it renders, the notice
+says so and the maintainer reviews from the local diff only.</li>
+<li>Approvals are tracked <strong>per run attempt</strong>. GitHub's approval history
+(<code>GET …/actions/runs/{id}/approvals</code>) keeps the run ID across re-runs and names no
+attempt, so n8n records the run's current <code>run_attempt</code> each time it sees the run
+waiting, and counts an approval for that attempt only when, between two polls, the run
+leaves the waiting state for that same attempt and the approval history gains a new
+entry by the maintainer whose <code>state</code> is <code>approved</code> for the <code>release</code> or line
+environment; a <code>rejected</code> entry leaves the baseline where it was. A re-run is a new attempt that waits, and needs approval, again.</li>
+<li>Once n8n has recorded an attempt as approved by the maintainer this way, it advances
+that line's baseline to the commit. It only moves forward along the line's
+history: a commit that is not a descendant of the stored baseline is not taken.</li>
+<li>Each poll also compares the store with GitHub's approval and deployment history. A
+recorded approval that GitHub no longer shows, or an approved run still listed that n8n
+never saw, is a <strong>discontinuity</strong>: n8n alerts, keeps its own baseline, and marks the environment so that
+every later ntfy notice for it says to withhold approval until the maintainer has looked
+and reset the baseline by hand. An approved run that completes and is deleted, together
+with its deployment, between two polls leaves no trace the list APIs show, so the check
+cannot see it; the baseline then simply does not advance, and the next notice shows a
+longer range than needed, never a shorter one. Detecting that case would need webhook or
+audit-log events kept outside GitHub, which this proposal does not add.
+The maintainer reviews against that range, never one <code>pdca</code> prints, so the review
+covers the whole range, not the final PR alone.
+This costs ADR-0017's issue triage its automatic run: it either waits for approval or
+moves to the driver side, where the loop already holds a model key; the pilot decides.</li>
+</ul>
+</li>
+<li>
+<p><strong>OIDC trusts environments, not refs.</strong> Any job, on any branch, can request an OIDC token.
+So every cloud trust policy pins the subject to an environment
+in GitHub's <strong>immutable</strong> format, which carries the owner and repository IDs
+(<code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;:environment:&lt;name&gt;</code>), so a renamed or
+re-created repository cannot reuse the name. Repositories created, renamed or transferred
+after 15.07.2026 use that format by default; older ones are opted in (repository or
+organization OIDC setting) by <code>repo-settings.py</code> before the App is installed. Policies
+may additionally require the <code>repository_owner_id</code> and <code>repository_id</code> claims, as
+ADR-0017's federation rule already does; never to a branch or to <code>ref:refs/heads/main</code>:
+<code>pull_request_target</code>, <code>issue_comment</code> and <code>workflow_run</code> jobs also carry <code>main</code> as their
+ref, even when the App caused the event. A token from a job outside a protected
+environment then matches no policy. These policies live with the cloud provider, out of
+the auditor's reach; <code>repo-settings.py</code> prints the immutable subject (and the two ID claims) the maintainer must pin, and
+the auditor checks the repository's OIDC subject template is the default, which includes
+the environment. Because GitHub cannot see them, installing the App requires the
+maintainer to record, per repository, every cloud that trusts it and that each of its
+policies matches only environment subjects (or that none trusts it); <code>pdca setup-identity</code>
+refuses to install without that record and <code>doctor</code> shows its date.</p>
+</li>
+<li>
+<p><strong>Privileged jobs run only pinned code</strong>, and so does everything that feeds them. A
+privileged job can take same-run artifacts or <code>needs.*.outputs</code> from other jobs of its
+workflow, so the rule covers <strong>every job of a workflow that defines an environment job</strong>,
+not only the environment job itself: every action any of those jobs uses is
+pinned to a full commit SHA and every container image to a digest, since a tag such as
+<code>owner/action@v1</code> or <code>image:latest</code> can be moved after the maintainer reviewed and
+approved; the auditor fails on any other reference in <strong>any job</strong> of such a workflow. Code fetched
+at run time is pinned the same way: package installs in such a workflow use a lockfile
+with hashes (<code>pip install --require-hashes</code>, <code>npm ci</code>, <code>cargo --locked</code>), tools are
+downloaded only with a checksum the workflow states, and the auditor flags unpinned
+installs it recognises. What a pinned action or a tool fetches beyond that is not
+provable by a check and is the review's to catch; section 4's known limits record it as
+an accepted path for secret exfiltration.</p>
+</li>
+<li>
+<p><strong>Privileged jobs run only on events the maintainer controls.</strong> A job in an environment
+may only be triggered by <code>push</code>, a tag push, <code>schedule</code> or <code>workflow_dispatch</code>, the last
+only without inputs and only when the maintainer started it: an old workflow with
+<code>actions: write</code> can dispatch a workflow on <code>main</code> too. The approval notice names the
+run's <code>triggering_actor</code>, and the maintainer approves a dispatched run only when that is
+themselves; the auditor fails on an environment job in a workflow whose
+<code>workflow_dispatch</code> declares inputs. Events
+such as <code>pull_request_target</code>, <code>issue_comment</code> or <code>workflow_run</code> report <code>main</code> as their
+ref even when the App caused them, and carry PR heads or event text the cumulative
+review never saw. The auditor fails on any workflow that defines an environment job and
+has another trigger, and every approval notice names the run's event so the maintainer
+refuses any other. ADR-0017's issue triage, triggered by <code>issues</code>, is the pilot decision
+above: it runs without an environment or moves to the driver side.</p>
+</li>
+<li>
+<p><strong>Privileged jobs build clean</strong>, and so does every job of their workflow: a job that
+feeds an environment job through <code>needs</code> outputs or same-run artifacts could otherwise
+restore a poisoned cache or another run's artifact and pass it on as same-run data. So
+every rule in this item applies to each job of a workflow that defines an environment
+job, and the auditor checks each of them. A job in such a workflow neither restores nor saves an
+Actions cache (a cache it saved on <code>main</code> could carry secret-derived output, and driver
+branches can restore <code>main</code>'s caches) and
+downloads no artifact from another run: in <code>merge</code> mode an unprivileged run on <code>main</code> could
+have filled the cache or an artifact with agent-merged output. Two parts are enforced:
+every job of such a workflow declares <code>permissions:</code> with <code>actions: none</code> (neither <code>read</code> nor
+<code>write</code>, since write includes read; a job without its own <code>permissions:</code> block fails too,
+as it would inherit the workflow's), so its
+<code>GITHUB_TOKEN</code> cannot fetch another run's artifacts by any route (<code>gh run download</code>, the
+REST API, a custom action), and the auditor fails on a job whose effective Actions permission is anything else. The
+cache is not fenced that way, because cache restore uses the runner's own token whatever
+the job's permissions; there, and for downloads through a credential the job is handed,
+the rule is the maintainer's review. Every line such a job runs is on <code>main</code> or a release
+tag and inside the cumulative review that precedes approval, and that review rejects any
+cache restore, cache save or cross-run download in a privileged job. The auditor flags
+the known spellings (<code>actions/cache</code>, <code>actions/cache/restore</code>, <code>actions/cache/save</code>, a
+<code>setup-*</code> action with caching on, <code>download-artifact</code> with a <code>run-id</code>) as an aid; it cannot prove their absence, so section 4's known limits list it.</p>
+</li>
+<li>
+<p><strong>What the workflow token can still do.</strong> The repository default for <code>GITHUB_TOKEN</code> is
+read-only, but a workflow file can raise it, and an old commit's file can too. Every
+writable scope is therefore accounted for:</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Fenced by</th>
+<th>Residual</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>contents</code></td>
+<td>rulesets on <code>main</code>, tags and non-driver branches (no bypass for GitHub Actions)</td>
+<td>driver branches, which the App can write anyway</td>
+</tr>
+<tr>
+<td><code>pull-requests</code>, <code>issues</code></td>
+<td>&quot;Allow GitHub Actions to create and approve pull requests&quot; off; code-owner review</td>
+<td>editing, closing and reopening issues and PRs, retargeting a PR's base, editing and deleting comments, labels, marking a draft ready; it cannot approve. In <code>stack</code> mode it cannot merge (only the maintainer can update <code>main</code>); in <code>merge</code> mode it can merge a PR that touches no governing file once the required checks pass, the same reach the App has there (known limits)</td>
+</tr>
+<tr>
+<td><code>discussions</code></td>
+<td>nothing on GitHub's side (Discussions stay on: the project's discussions happen there)</td>
+<td>editing or deleting discussions and comments; see known limits</td>
+</tr>
+<tr>
+<td><code>id-token</code></td>
+<td>trust policies pinned to fenced environments</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>attestations</code></td>
+<td>consumers verify <code>--source-ref refs/tags/&lt;tag&gt;</code>, the signer workflow and a <code>push</code> trigger</td>
+<td>an attestation from a branch run, which that check rejects; deleting a release's attestations, which the auditor reports as missing. Rebuilding may not reproduce the same bytes, so the release workflow has a second, approval-gated job that downloads the immutable release's existing assets, checks them against the release's attested <code>SHA256SUMS</code> manifest (whose own attestation must still exist) and attests those exact bytes again; if the manifest's attestation is gone too, the release is retired (marked in its notes, superseded by the next version) and recorded, and the auditor stops failing on it</td>
+</tr>
+<tr>
+<td><code>deployments</code></td>
+<td>environment deployment policies</td>
+<td>deployment records without access</td>
+</tr>
+<tr>
+<td><code>pages</code></td>
+<td>Pages is published from a <strong>branch</strong> (<code>main</code>, <code>/docs</code> or another protected branch), not by an Actions deployment: for an Actions-based site the <code>github-pages</code> environment is optional, so an old workflow without it could deploy. The auditor fails on a repository whose Pages build type is <code>workflow</code>, unless the maintainer has recorded that repository as an accepted exception</td>
+<td>a workflow token with <code>pages: write</code> may be able to change the Pages settings themselves (switch the build type or point the source at a driver branch) and so publish a changed site; the auditor (Pages: read) reports any change of build type or source on its next poll, and for a recorded exception, a deployment from an old workflow; both are site-integrity residuals with no credential behind them (known limits)</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>none available</td>
+<td>known limit: disable workflows, cancel or delete runs and artifacts</td>
+</tr>
+<tr>
+<td><code>statuses</code>, <code>checks</code></td>
+<td>none available</td>
+<td>known limit: fake status checks</td>
+</tr>
+<tr>
+<td><code>packages</code></td>
+<td>none available</td>
+<td>known limit</td>
+</tr>
+<tr>
+<td><code>security-events</code></td>
+<td>none available</td>
+<td>known limit: upload or dismiss code-scanning results</td>
+</tr>
+<tr>
+<td><code>artifact-metadata</code></td>
+<td>none available</td>
+<td>known limit: create or alter artifact storage and deployment records; no PDCA check relies on them</td>
+</tr>
+<tr>
+<td><code>code-quality</code></td>
+<td>none available</td>
+<td>known limit: upload code-quality and coverage reports; no required check reads them</td>
+</tr>
+<tr>
+<td><code>copilot-requests</code></td>
+<td>none available</td>
+<td>known limit: spend Copilot requests billed to an organization, where its billing policy allows it; personal accounts are unaffected</td>
+</tr>
+</tbody>
+</table>
+<p>This is GitHub's complete scope list as of 15.11.2026 (<code>actions</code> through
+<code>vulnerability-alerts</code>, whose only levels are <code>read</code> and <code>none</code>). A scope GitHub adds
+later is unfenced until this table and the auditor's manifest add it; the auditor's check
+manifest records the list it was written against.</p>
+</li>
+<li>
+<p><strong>No persistent self-hosted runners</strong> are available to a repository the App is installed
+on, at repository or organization level. Enterprise-level runner groups are out of the
+auditor's reach (their API takes no App token), so the App is not installed in an
+organization that belongs to an enterprise account; <code>pdca setup-identity</code> asks the
+maintainer to confirm that, and the known limits record it. A job on such a runner runs App-controlled code
+on that host, and a runner group cannot be restricted by branch on a personal account.
+<strong>GitHub-hosted runners only</strong>: the runner APIs do not say whether a self-hosted runner
+registered as ephemeral, so the auditor could not tell an ephemeral one from a
+persistent one, and it fails on any self-hosted runner at all. Listing runners is not
+enough on its own, since a runner scale set (Actions Runner Controller) can idle at zero
+runners and appear only once a matching job is queued. For an organization the auditor
+therefore also lists the runner groups (<code>GET /orgs/{org}/actions/runner-groups</code>,
+Organization: Self-hosted runners read) and fails on any group whose settings admit the
+repository, through <code>allows_public_repositories</code> or its repository list, whether or
+not it has runners right now. A scale set registered to the repository itself shows in
+no group API, so <code>pdca setup-identity</code> asks the maintainer to confirm there is none, and
+the known limits record that.</p>
+</li>
+</ul>
+<p><strong>Known limits</strong> (accepted; the pilot shows whether any needs more):</p>
+<ul>
+<li><strong>Fake status checks in <code>merge</code> mode.</strong> A job with <code>statuses: write</code> or <code>checks: write</code>
+on an old commit can post a passing status for a required check's name, and GitHub
+attributes it to GitHub Actions just like the real check. In <code>stack</code> mode the maintainer
+reviews every PR, so this changes nothing. In <code>merge</code> mode it can let the driver merge an
+ordinary-code PR whose real checks failed, and together with <code>pull-requests: write</code> an old
+workflow can ready and merge such a PR itself, the final wave's included; governing files
+still wait for the maintainer. This is the same reach <code>merge</code> mode already gives the App,
+and the cumulative review before any privileged run (section 4) is what catches it.</li>
+<li><strong>Privileged runs' logs and artifacts are readable.</strong> Any workflow that requests
+<code>actions: read</code>, an old one on a driver branch included, can download the logs and
+artifacts of an approved environment run. So privileged jobs upload no artifacts (the
+auditor flags <code>upload-artifact</code> in an environment job), register every credential they
+derive with <code>::add-mask::</code> before use, and print no secret-derived data; what masking
+misses in a log stays readable, and the review that precedes approval is where a job
+that leaks is caught.</li>
+<li><strong>Cache poisoning of privileged jobs.</strong> Cache restore uses the runner's token, so no
+permission keeps an environment job from restoring a cache an unprivileged <code>main</code> run
+wrote. Only the maintainer's review of the job keeps it out; the auditor's pattern scan
+is an aid.</li>
+<li><strong>Packages.</strong> A token with <code>packages: write</code> can publish to GitHub Packages from a driver
+branch, and package access cannot be restricted by branch. Repositories that publish
+packages from Actions are listed by the auditor, and their publishing moves to the
+<code>release</code> environment's credentials or they stay outside the App installation.</li>
+<li><strong>Disruption through <code>actions: write</code>.</strong> A workflow on an old commit can disable other
+workflows, cancel runs and delete runs, logs and artifacts. That cannot loosen a gate: a
+required check that does not run leaves the PR unmergeable. It can erase evidence, so the
+n8n audit alerts on a disabled workflow.</li>
+<li><strong>Code scanning.</strong> With <code>security-events: write</code> such a workflow can upload or dismiss
+code-scanning results. Code scanning is not a merge gate here; the maintainer treats its
+alerts as advisory.</li>
+<li><strong>Discussions.</strong> Discussions stay enabled because the project's discussions happen there,
+and no setting stops an old workflow from requesting <code>discussions: write</code>. The accepted
+residual is that such a run can edit or delete discussions and comments. It is detected,
+not prevented, and recovery is manual: the n8n auditor keeps a copy of every discussion
+and comment in its own store (Discussions: read), on the same few-minute schedule as the
+approval poll: each poll fetches the content of what changed since the last one (ordered
+by <code>updatedAt</code>) and lists the IDs of every discussion and comment, which it compares with
+its store, because a deletion leaves no <code>updatedAt</code> change or tombstone to find. Polling sees that an object vanished, not who removed it, so n8n
+alerts through ntfy on <strong>every</strong> deletion and on every edit whose last editor is
+<code>github-actions[bot]</code> or the agent App. The auditor is read-only, so it restores
+nothing itself: the alert carries the saved content and the maintainer reposts it. Content created or
+edited and then deleted between two polls was never copied and is lost; the window is
+the poll interval, and closing it would need webhook events kept outside GitHub.</li>
+<li><strong>The auditor can be switched off with its own key.</strong> Any App's JWT can suspend or
+delete its own installation, so a stolen auditor key can stop the audit. Both sides fail
+closed on that: <code>doctor</code>'s installation check fails when the auditor installation is
+missing or suspended, and n8n alerts through ntfy whenever a run cannot mint its token or
+finish, so silence never reads as a pass.</li>
+<li><strong>Apps on a personal account are reviewed by hand.</strong> No API lists the Apps a user has
+installed, so the rule that no other App holds write access to the repositories rests on
+the maintainer's review at setup (section 6).</li>
+<li><strong>Old personal tokens are revoked by hand.</strong> A maintainer token left in a file the loop
+user can read would bypass every App boundary. No API lists a user's tokens, so their
+revocation at migration rests on the maintainer (section 5).</li>
+<li><strong>Run-time fetches in privileged workflows.</strong> An action pinned by SHA, or a build tool,
+can still download code when it runs, beyond what lockfiles and stated checksums cover.
+A compromised upstream package reached that way runs with the job's secrets or OIDC
+token; only the review of the workflow and its dependencies keeps such a fetch out, and
+this is an accepted path for secret exfiltration.</li>
+<li><strong>App keys are counted by hand.</strong> No API lists an App's private keys, so that the key
+user holds the only one rests on the maintainer comparing fingerprints on the App
+settings page at setup and at each rotation (section 1).</li>
+<li><strong>Pages settings and content.</strong> An old workflow with <code>pages: write</code> may change where a
+site is built from and publish something else; Pages holds no credential, the auditor
+detects the settings change, and the maintainer restores the site.</li>
+<li><strong>Environment administrator bypass is confirmed by hand.</strong> No API sets or reads
+&quot;Allow administrators to bypass configured protection rules&quot;, so that it is off in every
+environment rests on the maintainer's confirmation when <code>repo-settings.py</code> creates the
+environment; only an admin, the maintainer, can turn it back on (section 4).</li>
+<li><strong>Repository-level runner scale sets</strong> idle at zero runners are invisible to the runner
+APIs; that none exists rests on the maintainer's confirmation at setup.</li>
+<li><strong>Enterprise runners.</strong> The auditor cannot see enterprise runner groups; the rule that
+the App is not installed under an enterprise account rests on the maintainer's
+confirmation.</li>
+<li><strong>Cloud-side OIDC policies.</strong> Whether a cloud still trusts a ref-based or wildcard
+subject is checked only by the maintainer's recorded assertion (section 4), not by any
+automated row.</li>
+<li><strong>Indirect references in instruction files.</strong> The governing-set closure follows only
+literal paths (section 3). An indirect reference already present when the App is
+installed, or one the maintainer misses in review, leaves its target outside
+<code>CODEOWNERS</code> without <code>doctor</code> noticing.</li>
+<li><strong>Event-data injection on <code>main</code>.</strong> Whether a reviewed job treats event text only as data
+is a property of reviewed code; the auditor flags known patterns (head checkout, an
+event-controlled expression outside <code>env:</code>, <code>actions/github-script</code> fed event data) but
+cannot prove their absence.</li>
+</ul>
+<h3 id="5-the-local-side">5. The local side</h3>
+<p>As in client-rust-pdca, generalized: one OS user per unattended loop (<code>setup-loop-user.sh</code>
+moves into the template), holding the pipx tools and the secret guard activated as that
+user (the <code>doctor</code> secret-guard row, #959, reports it).</p>
+<p>The loop user holds <strong>no ambient GitHub credential</strong>: no <code>gh</code> login (<code>~/.config/gh/hosts.yml</code>),
+no <code>.git-credentials</code>, no credential helper or <code>http.*.extraHeader</code> in its global, system or
+any checkout's repository git configuration, no <code>GH_TOKEN</code> in its profile, no <code>~/.netrc</code> or
+<code>~/_netrc</code> (nor a <code>NETRC</code> variable pointing elsewhere), and no SSH path to GitHub: the
+host's firewall drops outgoing SSH (port 22, and 443 to <code>ssh.github.com</code>) for the loop
+user's UID, and <code>doctor</code> checks it by attempting the connection and requiring it to fail
+at the network level, judged by the output, not the exit status (a successful
+<code>ssh -T git@github.com</code> also exits 1). The firewall is defence in depth; the boundary is
+GitHub's side: no deploy key has write access (section 6), and no key on the maintainer's
+account is on the loop host (threat model). <code>doctor</code> re-checks as the loop user that the
+maintainer's <code>~/.ssh</code> and any <code>SSH_AUTH_SOCK</code> cannot be opened. Keys of
+the old setup are removed from the account outright, no <code>url.*.insteadOf</code> or
+<code>pushInsteadOf</code> rewrite, and every remote a plain <code>https://github.com/</code> URL with no
+credential in it. Otherwise a leaf or a compromised gate could skip the App and use an
+older, broader personal token or deploy key. Migration removes them (existing loop
+users hold the ADR-0006 personal token today) and, because a copy could sit in any file
+the loop user can read (a backup, an <code>.env</code>) where no file check finds it, <strong>revokes</strong>
+them on GitHub: the ADR-0006 token and every other token that was ever stored on the loop
+host are deleted in the maintainer's token settings, which <code>pdca setup-identity</code> walks the
+maintainer through and records; no API lists a user's own tokens, so section 4's known
+limits record that this is manual, and <code>doctor</code> fails on any it finds, checking
+from a probe leaf and a probe gate as well as from the driver. For the driver it reads the
+live environment of the running service (<code>/proc/&lt;pid&gt;/environ</code> of the unit), not only the
+profile, and fails on any <code>GIT_CONFIG_*</code>, askpass, tracing or token variable there. Because <code>gh</code> can also keep a
+login under <code>GH_CONFIG_DIR</code>, <code>XDG_CONFIG_HOME</code> or the system keyring, <code>doctor</code> checks the
+effective store rather than one file: <code>gh auth status --no-refresh</code> (a plain <code>gh auth status</code>
+refreshes an expiring token, which would extend the very login it is looking for), run as the loop user with its own
+profile's environment, must report no login, and the loop user has no keyring daemon
+holding one (no Secret Service item for <code>gh:github.com</code>).</p>
+<p>The App keys do <strong>not</strong> live with the loop user. The model leaves run as that user, and a
+sandbox that limits writes and network (Codex <code>workspace-write</code>, for one) does not hide
+readable files, so a prompt-injected leaf could read a key in the loop user's home. The keys
+belong to a separate OS user, <strong>one per owner</strong> (<code>&lt;owner&gt;-keys</code>), the App's only key
+holder on the host, which runs a small token minter. Several loops of the same owner share
+that one minter, each through its own socket (in a directory owned by the key user, group
+that loop's own group with only its loop user in it, mode <code>0750</code>, the socket <code>0660</code>); the
+minter checks the caller's UID with <code>SO_PEERCRED</code> against the loop that socket belongs to
+and refuses any other, so one loop cannot draw tokens on another's allowlist. The driver
+asks it over its loop's socket for an agent-App installation token and gets back only that token, valid one hour,
+for repositories on the minter's own per-loop allowlist (a file owned by the key user, so
+the caller cannot widen it); the minter logs every request. The minter is <strong>not</strong> one of the
+loop user's pipx tools: it is installed root-owned outside the loop user's home (its own
+virtual environment under <code>/opt</code>, its systemd unit and its interpreter included), so
+nothing the loop user can write is ever executed as the key user. For <code>doctor</code> it also answers the
+checks that need the App's JWT (<code>GET /app</code>, <code>GET /app/installations</code>) and returns their
+results, never the JWT.</p>
+<p><strong>What the key user protects, and what it does not.</strong> The loop user runs code the target
+repository controls: gates run its tests and builds, and git runs its hooks, outside any leaf
+sandbox. So the loop user is treated as possibly compromised, and anything it can do counts
+as something an attacker can do, including asking the minter for a one-hour token for the
+allowlisted repositories. That token's reach is exactly the App's, which sections 3 and 4
+fence on GitHub's side; those fences, not the hiding of the token, are the security
+boundary. What the key user keeps out of reach is the <strong>key</strong>: a long-lived credential that
+would otherwise outlast the compromise, mint tokens for every repository of the
+installation, and could be used from anywhere.</p>
+<p>As defence in depth, model leaves do not reach the minter at all: every leaf runs in its own
+mount and PID namespace (bubblewrap, as Claude Code's sandbox already uses) in which the
+socket's directory, the key user's files and the driver's processes do not exist. <code>doctor</code>
+checks this by starting a probe leaf the way the driver starts real ones and failing if that
+leaf can see the socket or any other process. Under the backends of the bug-track runner the same split holds (decision Q4): the
+key sits with a minter running under its own identity, and the driver receives only
+tokens from it. Attended runs from
+the maintainer's account stay allowed and <code>doctor</code> keeps warning about them.</p>
+<h3 id="6-proof-in-doctor-not-trust">6. Proof in <code>doctor</code>, not trust</h3>
+<p>Each row reads what GitHub actually grants and fails when the answer is missing or
+ambiguous; none infers a restriction from an error it did not provoke. The rows run before
+every unattended run, so no proof is cached between runs.</p>
+<p><strong>With the agent App's own token</strong> (it already has Metadata: read, which covers rulesets):</p>
+<ul>
+<li><strong>Installations</strong>: the key can mint tokens for every installation of its App, not only
+the one in use, so the row first lists <code>GET /app/installations</code> with the App's JWT and fails
+unless there is exactly one installation, on the expected owner, and confirms the App is
+private, because a public App with one installation today can gain another tomorrow. The
+App object carries no visibility field, so the row takes the slug from <code>GET /app</code> (JWT)
+and requires an <strong>unauthenticated</strong> <code>GET /apps/&lt;slug&gt;</code> to answer 404: GitHub serves a
+public App's page to anyone and a private App's only to authenticated callers. Any other
+answer, a network error included, fails the row. Each agent App is created
+as a private App by the owner it serves, so GitHub refuses installation anywhere else; the
+auditor Apps are checked the same way.</li>
+<li><strong>Identity and permissions</strong>: the minter reads the installation record itself with the
+App's JWT (<code>GET /app/installations/{id}</code>), which shows the installation's full
+permission grant; a minted token would not, since GitHub reports the permissions of the
+token, and the minter's tokens always request section 2's set. For the repository list it
+mints a diagnostic token with no repository list and no permission list and enumerates
+<code>GET /installation/repositories</code>; it returns only the permissions and the repository
+list to <code>doctor</code>, never that token, which would reach every repository of the
+installation and bypass the per-loop allowlist. It fails unless the permissions are exactly section 2's
+set (no <code>workflows</code>, no <code>administration</code>, no <code>secrets</code>), the repositories are exactly
+the <strong>owner-wide</strong> set (the union of every loop's repositories for this owner, kept in a
+key-side file of the key user that the maintainer edits), and every one of them is
+public (section 3); a repository the App was
+installed on by mistake shows up here. The installation's <code>repository_selection</code> must be
+<code>selected</code>: an &quot;All repositories&quot; installation that happens to cover exactly the
+configured set today would gain every repository the owner creates tomorrow.</li>
+<li><strong>Where the records live.</strong> Everything the checks compare against (the variable
+allowlist, the deployment-policy IDs, the grandfathered releases,
+the owner-wide repository set, the per-loop allowlists and the key and App-manager
+attestation) is stored owned by the key user or by root, outside every directory the
+loop user can write; <code>repo-settings.py</code> and <code>pdca setup-identity</code> write them from the
+maintainer's login through <code>sudo -u &lt;owner&gt;-keys</code>, never as
+the loop user, and the minter refuses to run while any of them is writable by the loop
+user.</li>
+<li><strong>Minter allowlist</strong>: the minter returns its effective per-loop allowlist, and the row
+fails unless it equals this loop's configured repositories exactly and is a subset of
+the owner-wide set; the installation covers every loop of the owner, but each loop's
+tokens reach only its own repositories; an entry for another
+loop's repository would otherwise let this loop mint tokens there, unseen by the
+installation check.</li>
+<li><strong>Rules, including tags</strong>: <code>GET /repos/{repo}/rules/branches/{branch}</code> returns the effective
+rules for <code>main</code> and for a branch outside the allowed patterns, and
+<code>GET /repos/{repo}/rulesets?includes_parents=true</code> with <code>GET …/rulesets/{id}</code> returns every
+ruleset's target, enforcement and conditions. The row checks that section 3's branch and
+tag rulesets exist, are <code>active</code>, cover <code>main</code> and <code>refs/tags/**</code>, and carry <strong>every rule</strong>
+section 3 requires (pull request with code-owner review and stale-approval dismissal,
+required status checks on <code>main</code> and on every listed target branch, each with the strict
+&quot;up to date with the base&quot; policy, so a green result from an older checker cannot carry
+over after the base moves; creation, update
+and deletion restrictions on tags and on every branch that is neither a driver namespace,
+<code>main</code> nor a listed target branch; and for <code>main</code> and every listed target branch, in <code>stack</code> mode, the update restriction
+whose only bypass actor is the maintainer, while <code>merge</code> mode leaves them to their
+pull-request rule
+so its merges can land without a bypass), compared rule by rule with their parameters, since a ruleset with
+the right conditions but a missing rule has nothing to bypass, and that the
+namespaces the App may write are <strong>exactly</strong> the derived list of section 3: it compares the
+ruleset's include and exclude conditions with that list and fails on any extra pattern (a
+stale <code>release/*</code> exclusion, say) as well as on a missing one. Sampling one forbidden
+branch name would not prove that.</li>
+<li><strong>No bypass for the App</strong>: GitHub hides a ruleset's <code>bypass_actors</code> list from anyone without
+write access to the ruleset, but every ruleset response carries <code>current_user_can_bypass</code>
+for the caller. Asked with the agent App's token, it answers exactly the question that
+matters: the row fails unless it is <code>never</code> for every ruleset, and fails as inconclusive
+when the field is missing. Other bypass actors matter too: a ruleset that lets
+GitHub Actions or a deploy key bypass would let a workflow on an old commit push straight
+to <code>main</code>. Those lists are visible only with write access to the rulesets, so they are
+checked from the maintainer's side (below).</li>
+<li><strong>Reach</strong>: repository access to a canary repository outside the installation is refused
+(the all-zero-ref probe of <code>token-scope</code> suffices for this one: it only asks whether the
+repository is reachable).</li>
+<li><strong>Key files</strong>: the agent and auditor keys are owned by the key user and unreadable to the
+loop user (<code>doctor</code>, running as the loop user, fails if it can open either), and nothing
+the minter's unit executes or imports (unit file, interpreter, virtual environment,
+<code>PYTHONPATH</code>, working directory) is writable by the loop user. That the loop user holds
+nothing root-equivalent, which would reach the key regardless of file modes, is the
+loop-host baseline's to establish (threat model); the minter refuses tokens without its
+passing verdict (below).</li>
+</ul>
+<p><code>doctor</code> itself stays read-only, as it is today. The one check that has to write runs
+separately, when an App is installed and whenever its permissions change, against a
+scratch repository of the same owner (<code>pdca-probe</code>, part of the installation's configured
+repositories) rather than a live one:</p>
+<ul>
+<li><strong>Workflow changes are refused</strong> (<code>pdca setup-identity --probe</code>, not <code>doctor</code>): a probe pushes a commit that adds an inert workflow
+(triggered only by <code>workflow_dispatch</code>, with a single job guarded by <code>if: false</code>) to a
+fresh <code>pdca-doctor/probe-&lt;random&gt;</code> branch and expects GitHub to refuse it. The push is a
+conditional creation (<code>git push --force-with-lease=refs/heads/&lt;branch&gt;:</code>, an empty
+expected value meaning the ref must not exist), so if anyone else created the name in
+between, the push fails instead of moving their branch. The probe takes the instance's lane lock first and
+holds it until its cleanup is confirmed, so two probes, or a probe and a run, never
+journal or clean up at the same time; the journal holds a list of obligations, appended
+to and removed from one by one, never overwritten. Before any
+write, <code>git ls-remote</code> must show the branch absent (otherwise another name is drawn). The
+branch name and the probe commit's OID are then written to the instance state <strong>before</strong>
+the push and cleared only once <code>git ls-remote</code> shows the branch absent, so a crash at any
+point leaves an obligation that the next run resolves before it starts. Cleanup deletes the
+branch only while its remote OID equals the journaled probe commit, with a lease
+(<code>git push --force-with-lease=&lt;ref&gt;:&lt;oid&gt; --delete</code>); a branch at any other commit was not
+made by the probe and is reported for the maintainer, never deleted. If the push is
+accepted, the row fails, deletes the branch (the ruleset allows the App to delete
+<code>pdca-doctor/*</code>), retries the deletion up to three times and confirms with
+<code>git ls-remote</code> that the branch is gone. If it is still there, the row fails with the
+branch name to remove by hand, and records it in the instance state, so every later run refuses
+to start until it is gone. Any other response, a timeout or a lost reply
+included, fails as inconclusive and takes the same path: query the remote for the branch,
+delete it if it exists at the probe commit, and record it if it cannot be removed. Nothing is left behind on
+success.</li>
+</ul>
+<p><strong>With the auditor App's token</strong>, which never leaves the key side: the minter does not
+mint auditor tokens for anyone. It runs these checks itself, as the key user, and returns
+to <code>doctor</code> only a verdict per manifest check ID (pass, fail, inconclusive) and the names
+of what failed, so a compromised loop user that talks to the socket gets no auditor token,
+no logs, no artifacts and no general API access. The minter does not leave enforcement
+to the caller either, since the loop user may be compromised and could skip <code>doctor</code>. It
+refuses while the <strong>host checks</strong> are stale or failing: the loop-host baseline's checks
+(threat model) need root to see everything, so a root-owned systemd timer runs them at
+least every hour and writes its verdict to a root-owned file the minter reads, and the
+minter refuses tokens when that verdict fails, is missing or is older than two hours. It also
+runs these auditor checks, and the agent-token rows above (installation, permissions,
+rules, <code>current_user_can_bypass</code>), itself when a run starts and again at least every
+hour, and refuses to mint agent tokens while any of them fails, so a lost approval rule,
+a self-hosted runner that appears or the App added as a bypass actor stops token issue, not only the <code>doctor</code> report. The n8n audit holds its own copy of the
+auditor key. The checks: first the same identity check as for the agent App, an
+installation record whose permissions must equal the auditor table of section 2 exactly (any write
+permission fails) and whose repositories must be exactly the configured ones. Then:
+the settings of sections 3 and 4: immutable releases are on, every release is immutable,
+authored by <code>github-actions[bot]</code>, complete against its attested manifest and attested by
+the release workflow (section 3), and every release tag (<code>v*</code>) has a release within an hour
+of the time n8n <strong>first saw</strong> the tag. GitHub records no creation time for a ref and an
+annotated tag's date is whatever the client wrote, so n8n keeps its own first-seen time
+per tag from its few-minute poll. The minter and <code>doctor</code> need two pieces of that n8n
+state (tags overdue for a release, and the run attempts n8n recorded as approved), which
+GitHub cannot reconstruct and the loop user must not be trusted to relay. So the minter
+fetches them itself from an n8n webhook that only it can call (a shared secret held by
+the key user and in n8n), over TLS, as a document stamped with n8n's time and the
+poll it came from; it refuses to mint when the fetch fails or the document is older than
+two hours, and passes the verdicts on to <code>doctor</code>. With that state, the check is that
+every <code>v*</code> tag n8n has listed as overdue has a release (other tags need none, and any
+release the App put on one fails the author, manifest and attestation checks); no repository secret and no visible organization secret, for Actions and for Dependabot
+alike: Dependabot's secrets reach any workflow run for a Dependabot PR (and its manual
+re-runs), which in <code>merge</code> mode can run agent-merged source before any review, so private
+registry credentials for Dependabot are not used on repositories the App is installed on;
+and no credential in an Actions <strong>variable</strong>, since variables are readable by every
+workflow run, an old one on a driver branch included: the auditor reads every repository,
+visible organization and environment variable (Variables: read, and Environments: read for
+<code>/repos/{repo}/environments/{name}/variables</code>) and fails on any that is not on an
+allowlist the maintainer records (name and a hash of the value, each attested as not a
+credential), so a new or changed variable fails until the maintainer has looked at it;
+pattern matching alone would miss an opaque token or a plain password; every
+environment, whether it holds a secret or not, has the deployment policy and the
+approval rule (section 4 requires both on every environment), with <code>prevent_self_review</code> false (administrator
+bypass is not readable through the API; section 4 confirms it at setup instead). The policy list API returns a policy's name but
+not whether it matches branches or tags, so <code>repo-settings.py</code> records the IDs of the
+policies it created (with their type) and the auditor fails when an environment's policy
+IDs differ from that record: a <code>v*</code> branch policy put in place of the <code>v*</code> tag policy has
+a new ID, and it also compares each policy's current name with the recorded pattern, since
+a policy edited in place (<code>main</code> renamed to <code>*</code>) keeps its ID; the OIDC subject uses the immutable format and otherwise the default template; &quot;Allow GitHub Actions to create
+and approve pull requests&quot; is off; no persistent self-hosted runner is available; and the
+review aids of section 4 report nothing new. All workflow-content checks (triggers,
+permissions, pins, caches, artifacts, the review aids) run on every ref an environment
+admits: the heads of <code>main</code> and every listed target branch, and the commit of every
+release tag (<code>v*</code>), released or not, since a release's re-attestation job or a re-run
+executes that tag's workflow again; a divergent <code>release/1.x</code> could otherwise carry
+a workflow <code>main</code> does not. Any failure blocks the run.</p>
+<p>Turning immutability on protects only releases published afterwards; older ones keep
+<code>immutable: false</code>, and <code>Contents: write</code> can still replace their assets. A digest snapshot
+checked now and then cannot close that, since an asset can be swapped and restored between
+two checks. So before the agent App is installed on a repository, every mutable release there
+is either republished, which makes it immutable, or deleted, and the auditor fails on any
+mutable release from then on. Releases older than the switch to tag-push releases cannot
+meet the rest of the audit (their author is the maintainer, and they have no manifest or
+provenance), whether they are mutable or already immutable. They are <strong>grandfathered</strong>:
+<code>repo-settings.py</code> records their IDs and asset digests at installation, the author,
+manifest and provenance checks apply only to releases not in that record, and the
+auditor fails if a recorded release's assets or digests change or a recorded release is
+mutable. Their tags are recorded too and exempt from the workflow-content checks, whose
+rules their historical workflows predate and cannot be changed to meet; instead, every
+approval notice for a run on a grandfathered tag says not to approve it, and the
+re-attestation job never runs for a grandfathered release (it has no manifest to check
+against). <code>repo-settings.py</code> lists the releases concerned when the
+setting is switched on (for the existing repositories, 14.11.2026).</p>
+<p><strong>Independently, from n8n</strong>: the same auditor checks run daily from n8n with the auditor
+keys held as n8n credentials, and a failure is pushed to ntfy. This catches a loosened
+setting between runs and does not depend on the loop host, so a compromised loop host
+cannot hide one. It covers only what the auditor keys can see: whether the agent App could
+bypass a ruleset, and which permissions its installation holds, can be asked only with the
+agent App's own key, which n8n does not get. Those two are checked by <code>doctor</code> before every
+run; between runs only the maintainer can change them, since the agent App has no
+Administration permission. n8n calls the GitHub API directly rather than running <code>repo-settings.py</code>,
+so the logic exists twice. What keeps the two equal is a shared set of <strong>test vectors</strong>:
+recorded API responses, each with the verdict every check must return (passing and failing
+cases for each check). The harness's CI runs the Python checks against them; the n8n workflow
+runs its checks against the same vectors, fetched from <code>main</code>, before every daily audit,
+and alerts instead of auditing when any verdict differs. Vectors alone would not catch a check
+that one side simply lacks, so a <strong>check manifest</strong> (one ID per check, in the repository next
+to the vectors) is the shared definition: every manifest ID must have at least one passing and
+one failing vector, which the harness's CI enforces, and each side reports the IDs it ran.
+The run fails when that set differs from the manifest, on either side. The vectors and
+the manifest live under one path (<code>audit/</code>) that is part of the governing set in both
+modes and named explicitly in <code>CODEOWNERS</code>, which <code>doctor</code> verifies like any other
+governed path; otherwise a <code>merge</code>-mode PR could merge a shortened manifest or weakened
+verdicts, and n8n would validate itself against them.</p>
+<p><code>repo-settings.py check</code> with the maintainer's admin login remains for what only an admin
+can see: the full <code>bypass_actors</code> lists. It fails unless every ruleset's only bypass actor
+is the maintainer, with no
+<code>Integration</code> (GitHub Actions or any App) and no <code>DeployKey</code>; the one exception is the
+Dependabot App on the <code>dependabot/**</code> ruleset of section 3, and only there. A role
+bypass (repository admin, or organization admin) is accepted only when the maintainer is
+the only one holding it, since a role bypass covers everyone in the role.</p>
+<p>The App is installed only on repositories where the maintainer is the <strong>only human with
+write access</strong>: otherwise anyone with write could push to an App-opened PR's branch (the
+driver namespaces cannot be made App-exclusive, as GitHub's restriction rules admit only
+bypass actors) and have <code>merge</code> mode merge it under the App's name, and a custom
+repository role with &quot;Edit repository rules&quot; could add GitHub Actions as a bypass actor
+without being an admin. So this check, and the auditor on every run (collaborators are
+readable with Metadata: read), list every collaborator with their permission and role name
+and fail on anyone other than the maintainer with write, maintain, admin or any custom
+role, and, for an organization, on any owner other than the maintainer. Pending
+invitations count as granted: the check also lists the repository's invitations
+(Administration: read) and the organization's (Members: read) and fails on any that would
+grant write or more, or ownership, since an invitee can accept in the middle of a run.
+Teams are excluded outright rather than inspected: a team's membership changes through
+team invitations and team maintainers, out of the repository's view, so the check also
+lists the repository's teams (<code>GET /repos/{repo}/teams</code>, Administration: read) and fails on any
+team with write, maintain, admin or a custom role there; the maintainer's own access comes
+from ownership, not a team.</p>
+<p>Machine writers count too, since they are not collaborators. The auditor lists the
+repository's deploy keys on every run (Administration: read) and fails on any with write
+access. Other GitHub Apps are not visible to an installation token. For an organization,
+<code>repo-settings.py check</code>, with the maintainer's login, lists every installation
+(<code>GET /orgs/{org}/installations</code>) and fails on any App other than the agent App, the
+auditor App and GitHub's own <code>github-actions</code> and Dependabot (built in; their reach is
+what sections 3 and 4 fence) that holds <strong>any organization-level</strong> write or admin
+permission, wherever it is installed, since repository selection does not limit
+organization permissions (<code>Members: write</code> alone can add an owner). It also fails on any
+such App with repository-level write or admin installed on all repositories. For one
+with only repository-level write installed on selected repositories, the API does not
+show which ones to the maintainer's login, so <code>pdca setup-identity</code> lists it and the
+maintainer confirms on the organization's installed-Apps page that it does not cover the
+repository, as for a personal account. The
+rule is an allowlist of read-only grants,
+not a list of dangerous ones, since combinations such as Organization secrets write with
+Actions write (add the repository to a secret, re-run an old workflow) are as harmful as
+Contents write. For a personal account GitHub offers no API that lists the Apps a user
+installed, so the same rule is a step of <code>pdca setup-identity</code>: the maintainer reviews the
+account's installed Apps (Settings, Applications) and confirms, and section 4's known
+limits record that this is manual. Only the account owner can install an App, so between
+these checks only the maintainer can add one, the same accepted residual as for bypass
+actors. It runs when an App is first
+installed, and <code>repo-settings.py apply</code> runs it after every ruleset change it makes;
+<code>doctor</code> shows the date of the last pass. Only an admin can change a ruleset, so between
+those checks only the maintainer can add a bypass actor; that residual is accepted.</p>
+<p>The checks rest on two API facts confirmed in GitHub's REST documentation on 14.11.2026:
+rulesets are readable with Metadata: read, while <code>bypass_actors</code> &quot;is only returned if the
+user making the API request has write access to the ruleset&quot;. The same documentation lists <code>current_user_can_bypass</code> in the ruleset response schema
+(enum <code>always</code>, <code>pull_requests_only</code>, <code>never</code>, <code>exempt</code>; checked again on 15.11.2026)
+and puts no such restriction on it; the pilot confirms that it is returned to the
+agent App, and the row fails closed if it is not.</p>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Fine-grained personal token (ADR-0006 as is).</strong> Long-lived, tied to a person, and it acts
+as that person for bypass lists. Kept as the fallback for an owner that cannot install an App.</li>
+<li><strong>Machine user that works from a fork.</strong> Fork pull requests run CI with no secrets, a
+read-only token and an approval gate, which is the strongest CI isolation. But the account
+holds long-lived credentials, needs its own login and two-factor setup, and the loop's
+fold, stack and revert flows assume branches in the target repository. Gated environment
+secrets (section 4) reach nearly the same isolation without forks.</li>
+<li><strong>Deploy keys per repository.</strong> Write access includes workflows and every branch, and there
+is no API probe of what a key can do.</li>
+<li><strong>Only CODEOWNERS, no permission changes.</strong> It catches what the maintainer reviews, but not
+what CI executes before review.</li>
+</ul>
+<h2 id="graduation-criteria">Graduation criteria</h2>
+<ol>
+<li><strong>Pilot</strong> on wyrd-pdca and its target wyrd, on a host that meets the loop-host
+baseline (#965): agent App and auditor App installed, the
+instance's driver publishes through the agent App, rulesets and code owners applied,
+secrets moved into environments, and the daily n8n audit alerting through ntfy.
+Done when a full flow (plan to publish) runs on the App token, the <code>doctor</code> rows above
+pass and are shown to fail on a token with workflow or admin rights and on a ruleset that
+lists the App as a bypass actor, and <code>current_user_can_bypass</code> is confirmed to reach the
+agent App.</li>
+<li><strong>Template</strong>: <code>repo-settings.py</code> applies the rulesets, <code>CODEOWNERS</code> matching <code>wave_mode</code>,
+immutable releases and the secret audit, and refuses an App installation on a repository
+without enforced branch protection; <code>docs-check</code>, <code>render-check</code> and <code>template-test</code> load
+their checker closure from the base commit; the <code>dco</code> check requires a sign-off matching
+the author and rejects bot sign-offs, and every driver commit site authors and signs off as <code>[publisher].signoff</code> (instead of
+<code>-s</code>/<code>--signoff</code>), commits as the bot and adds the <code>Assisted-by</code> trailer;
+<code>setup-loop-user.sh</code> and the App-token minting move into the template; the <code>doctor</code> rows
+ship with tests against a stub API.</li>
+<li><strong>Roll out</strong> to the other instances through <code>copier update</code>, one owner at a time.</li>
+<li><strong>Before acceptance</strong>, the pilot records where ADR-0017's issue triage runs (approval
+per run in its environment, or on the driver side) and the proposal is updated with it.</li>
+<li>An ADR records the decision; it supersedes ADR-0006's credential section in
+client-rust-pdca and ADR-0021 §4's deploy key.</li>
+</ol>
+<h2 id="security-impact">Security impact</h2>
+<p>This narrows what an agent-controlled process can change. It adds one untrusted input: the
+minter's Unix socket, which accepts requests from the loop user (possibly compromised,
+section 5) into a key-holding service under another OS user. The protocol is a fixed,
+versioned schema with a small set of request types (mint for a listed repository, run the
+named <code>doctor</code> checks), size and rate limits per request, repository names checked
+against the allowlist before any API call, no path, command or URL taken from the request,
+and tests for malformed and oversized requests; the minter answers anything else with a
+refusal and logs it. Each App's
+private key becomes a new high-value, long-lived secret: it can mint tokens for every
+repository of its owner's installation (section 1), so it is held by a separate key user
+behind a token minter that leaves cannot reach (section 5), rotated on a schedule and revoked
+on exposure; one App per owner bounds a stolen key to one owner. The auditor App's key is
+read-only and reveals configuration, secret names (not values), and through <code>Actions: read</code>
+the repositories' workflow logs and artifacts, which can carry secret-derived data GitHub's
+log masking misses, and through <code>Variables: read</code> the plaintext value of every repository
+and visible organization variable, a credential stored there by mistake included, so it is handled with the same care as the agent key; it is held by the same key
+user and, for the daily audit, in n8n. The repository's threat model, the security section of
+the architecture (<a href="/design/architecture/08-crosscutting-concepts.html#810-security">§8.10</a>), gets the
+credential boundary, the CI secret rule and the protected paths in the same change that lands
+step 2.</p>
+<p>What it does not change: prompt injection through issues, comments and model output stays
+possible. A compromised loop user can obtain an App token for its allowlisted repositories
+and so has the App's whole grant there, not only its branches: in <code>stack</code> mode that is
+pushing driver branches and opening pull requests the maintainer reviews, editing,
+closing and retargeting issues and pull requests, writing and deleting comments and labels,
+editing or deleting releases the immutability rule and the auditor do
+not protect, and pushing a branch whose old workflows run with their own <code>GITHUB_TOKEN</code>
+scopes, which reach the residuals of section 4's table and known limits (Actions runs,
+discussions, packages, commit statuses, code-scanning data). None of that reaches <code>main</code>,
+a release tag, an environment secret or a cloud credential directly; what a privileged run
+leaves behind is the exception, as such a workflow can request <code>actions: read</code> and read
+that run's logs and artifacts (section 4's known limits). In <code>merge</code> mode it also
+reaches &quot;merge ordinary code into <code>main</code> or a listed target branch&quot; for any PR that touches
+no governing file, the final wave's included, since GitHub does not enforce wave position
+(section 3);
+governing files still wait for the maintainer. The threat-model update of step 2 lists
+this reach in full.</p>
+<h2 id="backward-compatibility">Backward compatibility</h2>
+<p>Instances keep working on a personal token or the maintainer's login until they switch; the
+publisher takes the credential from configuration. Rulesets and code owners change what the
+maintainer must review, not what the loop produces. Workflows that read a repository secret
+on <code>pull_request</code> break, and moving the secret into an environment does not bring them back:
+environments admit only <code>main</code>, the listed target branches and release tags and need
+approval, so a PR check can never
+reach one. The <code>doctor</code> row names these workflows first, and migration rewrites each before
+the App is installed: a required check that needs a secret is split into an unprivileged
+PR check and a post-merge job on <code>main</code> in an environment, or loses the secret; a required
+check is never left depending on an environment.</p>
+<h2 id="decisions-taken-while-drafting">Decisions taken while drafting</h2>
+<ul>
+<li>
+<p><strong>Threat model and the loop host</strong> (decided 16.11.2026): the design is bounded by the
+threat model above. Hardening the loop host against privilege escalation, and keeping
+the maintainer's credentials off it, moved to the loop-host baseline (#965), which may
+instead become part of the disposable job VM decision that supersedes ADR-0021; this
+proposal keeps only the minter's refusal without that baseline's passing verdict.</p>
+</li>
+<li>
+<p><strong><code>merge</code> mode and <code>AGENTS.md</code></strong> (decided 15.11.2026): <code>merge</code> mode works differently from
+the STOP discipline by nature, since its driver merges non-final waves itself, and it
+stays. Switching it on is therefore not a configuration change alone: whoever sets
+<code>wave_mode = &quot;merge&quot;</code> in an instance rewrites that instance's <code>AGENTS.md</code> for it, so
+that the written rules describe what the loop actually does. The harness repository's
+own STOP convention is unchanged; this proposal fences <code>merge</code> mode where it is used
+and does not introduce it. No check judges the rewrite, since whether prose matches the
+loop's behaviour is not something a tool can decide; <code>AGENTS.md</code> is a governing file, so
+the rewrite, like any change to it, waits for the maintainer's code-owner review.</p>
+</li>
+<li>
+<p><strong>App approvals</strong> (was open): the review rule is code-owner review, which an App cannot
+satisfy, so whether GitHub counts an App's approval no longer matters. The App keeps the
+ability to merge for <code>merge</code>-mode instances (section 3).</p>
+</li>
+<li>
+<p><strong>Push rulesets</strong> (was open): not assumed, since PDCA cannot rely on a paid plan; the
+missing Workflows permission, code-owner review of <code>.github/**</code> and checkers loaded from the
+base commit replace them. The App is installed only on repositories where branch protection
+is enforced (public ones on a free plan).</p>
+</li>
+<li>
+<p><strong>Immutable releases</strong> (was open): available on every plan. Switched on for all 25 public,
+non-fork, non-archived repositories of getwyrd, Ralphovi and eduralph on 14.11.2026;
+<code>repo-settings.py</code> keeps them on. Editable notes and deletable releases are accepted (section 3).</p>
+</li>
+<li>
+<p><strong>App key location for the bug-track driver</strong> (was open, revised with section 5): the key
+never goes into the job VM, and not to the driver either: as on a loop host, it is held by
+a minter running under its own identity, and the driver receives only repository-scoped,
+permission-scoped one-hour tokens from it. On a local host the minter is its own
+container (or systemd service) that alone can read the key as a Podman secret or systemd
+credential; on Google Cloud it runs under its own service account, the only one that can
+read the key's Secret Manager secret. Once a
+model-key gateway exists, a shared token broker that hands the driver short-lived
+installation tokens replaces both, so no backend holds the key. ADR-0021 is to be
+superseded by a backend-neutral decision (a disposable job VM on a dedicated host); this
+rule applies to whichever backend that decision allows.</p>
+</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<p>None of design; question 4 was settled on 14.11.2026 (below, under decisions). One
+placement is left to the pilot and must be recorded before acceptance (graduation step 4):
+where ADR-0017's issue triage runs.</p>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

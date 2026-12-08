@@ -69,12 +69,12 @@ met on a local machine. This proposal states the boundary backend-neutrally: eve
 in its own microVM on a dedicated job host. The job host is a local machine by default, or a
 cloud VM created per batch for heavy targets such as wyrd, whose x86_64 SIMD paths and long
 CPU-bound builds were ADR-0021's main reason for Google Cloud.</p>
-<p>Two other documents wait on this one. Proposal 0004 (draft,
+<p>Two other documents wait on this one. Proposal 0006 (draft,
 <a href="https://github.com/eduralph/pdca-harness/pull/961">#961</a>) decides that the driver's App key
 is held by a minter under its own identity, on whichever backend the decision replacing
 ADR-0021 allows (its decision Q4). And issue
 <a href="https://github.com/eduralph/pdca-harness/issues/965">#965</a>, the loop-host baseline split
-out of proposal 0004, asks whether host hardening becomes its own proposal or part of this
+out of proposal 0006, asks whether host hardening becomes its own proposal or part of this
 one (open question 5).</p>
 <h2 id="threat-model">Threat model</h2>
 <p>The design defends against one adversary: <strong>whoever shapes what a job runs</strong>. Anyone can
@@ -168,7 +168,7 @@ nothing between batches.</li>
 capabilities, seccomp, user namespaces, cgroup limits; dependencies from a read-only
 cache disk a trusted job builds from the target's <code>main</code>.</li>
 <li><strong>The driver's credentials</strong> (§4), with the App key held by a minter under its own
-identity rather than by the driver, as proposal 0004 (draft,
+identity rather than by the driver, as proposal 0006 (draft,
 <a href="https://github.com/eduralph/pdca-harness/pull/961">#961</a>) decides in its decision Q4.</li>
 <li><strong>The runner seam</strong> (§5): the backend is reached through the <code>LeafRunner</code> seam that
 ADR-0010 is to decide, and talks to its provider through a CLI or plain HTTPS, never a

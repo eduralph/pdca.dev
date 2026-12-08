@@ -1041,6 +1041,7 @@ sandboxed Bash call fails with <code>apply-seccomp: write /proc/self/setgroups â
 every claude Check leaf the harness confines, whether or not <code>[leaves.sandbox]</code>
 sets anything, and for a claude plan reviewer. There it looks up <code>bwrap</code> and
 <code>socat</code> on the <code>PATH</code> a claude leaf gets, the installed copy below included.
+It skips both on macOS, whose sandbox needs neither, and prints the header alone.
 On Linux, with a <code>bwrap</code> there, the REQUIRED row <code>nested user namespaces (bwrap)</code> runs <code>&lt;bwrap&gt; --ro-bind / / --dev /dev --proc /proc --unshare-user unshare --user --map-root-user true</code> with the <code>bwrap</code> that leaf
 would run. <code>MISSING</code> names the fix:</p>
 <pre><code class="language-bash">scripts/install-leaf-sandbox.sh --print   # every file it would install, with contents; no root

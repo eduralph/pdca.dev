@@ -174,7 +174,7 @@ command exits 2 (<a href="/guide/11-troubleshooting.html">11</a>).</li>
 <tr>
 <td><code>wave_mode</code></td>
 <td><code>&quot;stack&quot;</code></td>
-<td>How a wave's accepted work reaches the next wave's base: <code>&quot;stack&quot;</code> folds PR branches onto a run-scoped integration line, push-only and fork-safe; <code>&quot;merge&quot;</code> has the driver merge each non-final wave's PRs (own-repo only, needs merge rights).</td>
+<td>How a wave's accepted work reaches the next wave's base: <code>&quot;stack&quot;</code> folds PR branches onto a run-scoped integration line, push-only and fork-safe; <code>&quot;merge&quot;</code> has the driver merge each non-final wave's PRs (own-repo only, needs merge rights); <code>&quot;none&quot;</code> carries nothing — each bundle gets a draft PR against its own target base, no line is pushed, nothing is merged, and a bundle the run would build may declare no <code>Depends on</code> / <code>Depends on (merged)</code> / <code>Stacks on</code> edge.</td>
 </tr>
 <tr>
 <td><code>merge_method</code></td>

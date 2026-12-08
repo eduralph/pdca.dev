@@ -110,7 +110,15 @@ since the last review; <code>--all</code> widens the scope.</p>
 build.</strong> The dependency graph cannot be scheduled: a cycle, a <code>Depends on</code> that
 is neither in the batch nor <code>COMPLETE</code>, or a <code>Merges with</code> group under
 <code>wave_mode = &quot;merge&quot;</code>. The message names the bundle and the edge
-(<a href="/guide/03-plan.html#ordering-and-routing-the-batch">03</a>).</p>
+(<a href="/guide/03-plan.html#ordering-and-routing-the-batch">03</a>). Under <code>wave_mode = &quot;none&quot;</code>
+a bundle the run would build may declare no <code>Depends on</code>, <code>Depends on (merged)</code> or <code>Stacks on</code> edge, whatever it names, since that mode builds no
+bundle on another's work: the message names the bundle and the edge, also for
+an edge in a cycle or one that names nothing. Run that batch with <code>&quot;stack&quot;</code> or
+<code>&quot;merge&quot;</code>, or drop the edge once its prerequisite has merged into the
+dependent's base. A named id the run skips (already finished, or with no brief)
+is not read. A <code>--from-csv</code> sweep and split adoption hold such a bundle instead
+(<code>flow: &lt;bundle&gt; held this run</code>) and drive the rest
+(<a href="/guide/07-crosscutting.html#waves-in-execution">07</a>).</p>
 <p><strong><code>flow: &lt;bundle&gt; is &lt;reason&gt; — refusing to drive it</code></strong> or
 <strong><code>refusing to start a second driver over …</code>.</strong> A live <code>pdca flow</code> already holds
 that bundle's claim (<code>process/.drive-claims/</code>). One driver per bundle; wait for
@@ -135,7 +143,8 @@ has merged. Exit 3 is the signal that a hold happened with nothing else wrong.</
 and a run that <strong>exits 3</strong> with every bundle <code>COMPLETE</code>, or a re-run of the same
 <code>pdca flow &lt;ids&gt;</code> that exits 3 again. The bundle was accepted, but no PR holds
 the patch you accepted: its branch was pushed and <code>gh pr create</code> failed, it was
-not pushed at all (its texts failed T4), or its <code>publish.json</code> names no PR, was
+not pushed at all (its texts failed T4, or publish refused it), or its
+<code>publish.json</code> names no PR, was
 written for an earlier attempt's patch, or names another repo or base than its
 brief targets now. The line gives the cause and the step. Most often that is to
 publish the bundle with <code>pdca publish &lt;id&gt;</code>, then re-run.</p>
@@ -153,7 +162,16 @@ active parent's branch, so move the parent back out of <code>completed/</code> (
 that <code>Stacks on</code>). Merge mode opens no PR against another bundle's branch: for a
 <code>Stacks on</code> bundle, set <code>[driver].wave_mode = &quot;stack&quot;</code> or drop the <code>Stacks on</code>;
 for a target base another bundle published, point the target at the shared
-base, or use stack mode. An <code>Onto branch</code> bundle needs an open PR on that
+base, or use stack mode. None mode refuses, before anything else, a brief that
+declares <code>Depends on</code>, <code>Depends on (merged)</code> or <code>Stacks on</code> (an edge an
+iterate-plan added after the run started, or a bundle published by hand), an
+<code>Onto branch</code> brief's too: set <code>&quot;stack&quot;</code> or <code>&quot;merge&quot;</code> and rebuild the bundle
+there on its prerequisite (<code>pdca signoff &lt;id&gt; --iterate-do</code>, then <code>pdca flow</code>
+with both), or drop the edge once the prerequisite has merged into its base.
+None mode also refuses a target base that is a branch another bundle's
+<code>publish.json</code> records, whatever repository either names: point the target at
+the shared base, or declare <code>Depends on</code> that bundle and use stack mode. An
+<code>Onto branch</code> bundle needs an open PR on that
 branch: open it first, or drop the <code>Onto branch</code>. A bundle that <code>Stacks on</code> a
 parent with no branch on record cannot be published until that branch is known:
 publish the parent (or restore its <code>publish.json</code>), or drop that <code>Stacks on</code>,

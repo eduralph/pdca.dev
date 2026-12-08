@@ -130,7 +130,40 @@ A fold left a bundle off the line: its publish pushed no branch, or its branch
 conflicts with a same-wave bundle that merged before it. The run names the pair
 and the files, and the step: declare <code>Conflicts with: &lt;the other id&gt;</code> in the held
 bundle's brief and rebuild it on a base that holds the other one, once that PR
-has merged. Exit 3 is the signal that this happened with nothing else wrong.</p>
+has merged. Exit 3 is the signal that a hold happened with nothing else wrong.</p>
+<p><strong><code>flow: &lt;bundle&gt; held — its accepted patch is on no PR against its target</code></strong>,
+and a run that <strong>exits 3</strong> with every bundle <code>COMPLETE</code>, or a re-run of the same
+<code>pdca flow &lt;ids&gt;</code> that exits 3 again. The bundle was accepted, but no PR holds
+the patch you accepted: its branch was pushed and <code>gh pr create</code> failed, it was
+not pushed at all (its texts failed T4), or its <code>publish.json</code> names no PR, was
+written for an earlier attempt's patch, or names another repo or base than its
+brief targets now. The line gives the cause and the step. Most often that is to
+publish the bundle with <code>pdca publish &lt;id&gt;</code>, then re-run.</p>
+<p><code>gh pr create</code> opens no second PR from a branch into the same base. So while a
+PR for the bundle's branch is open (one you opened by hand, or an earlier
+attempt's PR still in review), <code>pdca publish &lt;id&gt;</code> pushes the accepted patch to
+that branch and then fails, every time. That open PR then holds the patch: put
+its URL in the bundle's <code>publish.json</code> as <code>pr_url</code>, then re-run (or close that
+PR and publish again, for a new one). The line says this whenever the record
+names no PR, or an earlier attempt's PR.</p>
+<p>When publish would refuse the bundle as it stands, the line says what to do
+first. A <code>Stacks on</code> parent archived in <code>completed/</code>: the bundle is judged
+against the branch that parent published, but publish chains a PR only onto an
+active parent's branch, so move the parent back out of <code>completed/</code> (or drop
+that <code>Stacks on</code>). Merge mode opens no PR against another bundle's branch: for a
+<code>Stacks on</code> bundle, set <code>[driver].wave_mode = &quot;stack&quot;</code> or drop the <code>Stacks on</code>;
+for a target base another bundle published, point the target at the shared
+base, or use stack mode. An <code>Onto branch</code> bundle needs an open PR on that
+branch: open it first, or drop the <code>Onto branch</code>. A bundle that <code>Stacks on</code> a
+parent with no branch on record cannot be published until that branch is known:
+publish the parent (or restore its <code>publish.json</code>), or drop that <code>Stacks on</code>,
+then re-run. A <code>patch.diff</code> that cannot be read is held too: restore that file,
+then re-run.</p>
+<p>Do not delete the bundle: it holds the accepted work. A re-run that names the
+bundle checks it again, as does <code>pdca flow &lt;split parent&gt;</code> for its COMPLETE
+children; a <code>--from-csv</code> sweep does not, since it skips COMPLETE bundles
+(<a href="/guide/07-crosscutting.html#waves-in-execution">07</a>). A <code>flow: note</code> saying a record
+has no patch digest is not a hold: the record predates digests and is trusted.</p>
 <p><strong><code>flow: wave k did not integrate … STOPPING</code>.</strong> The integration line could not
 be advanced: a carried PR branch was rewritten (force-pushed, re-published, or
 &quot;Update with rebase&quot;), the base would undo work a bundle put on the line, or the

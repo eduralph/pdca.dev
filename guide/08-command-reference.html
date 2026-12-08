@@ -67,7 +67,8 @@ one-line error and <strong>exit 2</strong>, never a traceback.</li>
 <li><strong>Bare <code>pdca</code> is <code>pdca status</code>.</strong> The dashboard is the default command.</li>
 <li><strong>Exit codes</strong> are a contract: <strong>0</strong> did what it says; <strong>1</strong> a bundle or a
 check did not pass, or the command refused to act; <strong>2</strong> bad input (config, an
-unknown id, an unschedulable graph). <code>pdca flow</code> adds <strong>3</strong> — see below.</li>
+unknown id, an unschedulable graph). <code>pdca flow</code> adds <strong>3</strong>, a run that held a
+bundle — see below.</li>
 <li><strong><code>&lt;id&gt;</code></strong> is a tracker issue id as it appears in <code>results/issue_&lt;id&gt;/</code>.
 Several commands take none and then act on every bundle that fits.</li>
 </ul>
@@ -219,9 +220,15 @@ Re-issuing the same command resumes a run that stopped.</p>
 <p><strong>Exit status</strong>, from the tool's own help: <strong>0</strong> every bundle finished (with
 one id, a stop for sign-off counts too); <strong>1</strong> a bundle did not finish, or the
 run could not start; <strong>2</strong> bad input (a bad <code>pdca.toml</code>, no ids, an
-unschedulable dependency graph); <strong>3</strong> every bundle finished, but a fold held an
-accepted bundle out of the run's integration line (it pushed no branch, or it
-conflicts with a same-wave bundle), so that work is on no line of the run.</p>
+unschedulable dependency graph); <strong>3</strong> every bundle finished, but the run held
+one: a fold held an accepted bundle out of the run's integration line (it pushed
+no branch, or it conflicts with a same-wave bundle), so that work is on no line
+of the run, or an accepted bundle's accepted patch is on no PR against its
+target, checked for each bundle the run accepted and each finished id it names,
+so the same command exits 3 again until that bundle is published
+(<a href="/guide/07-crosscutting.html#waves-in-execution">07</a>). That re-check belongs to
+<code>pdca flow &lt;ids&gt;</code>: a <code>--from-csv</code> sweep resumes in-flight bundles only and never
+sees a COMPLETE one.</p>
 <p>Covered in: <a href="/guide/#the-whole-cycle-in-one-command">index</a>, <a href="/guide/03-plan.html#how-to-use">03</a>,
 <a href="/guide/07-crosscutting.html#waves-in-execution">07</a>.</p>
 <h3 id="pdca-run--one-issue-one-halted-state"><code>pdca run</code> — one issue, one halted state</h3>

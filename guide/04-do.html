@@ -321,8 +321,8 @@ decided before it starts:</p>
 <ul>
 <li>
 <p><strong>With a worktree:</strong> the lane worktree. A codex, gemini or generic builder runs in it
-(its cwd); a claude builder still runs from the harness root and is granted the
-worktree with <code>--add-dir</code> (#1030 moves it out of the root).</p>
+(its cwd); a claude builder runs in its Do output directory and is granted the
+worktree with <code>--add-dir</code> (<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>).</p>
 </li>
 <li>
 <p><strong>With no worktree by design</strong> — <code>worktree = false</code>, or a target that is no git
@@ -330,7 +330,8 @@ checkout: the brief's target checkout (<code>[publisher.checkouts]</code>, else
 <code>&lt;root&gt;/../&lt;repo&gt;</code>), edited in place, git checkout or not. It must be an existing
 directory that neither lies inside the instance root, the bundle root, the bundle or
 the <code>.pdca-do</code> output directories, nor holds any of them. A non-claude builder runs in
-it; a claude builder is granted it with <code>--add-dir</code>, and the prompt names it.</p>
+it; a claude builder runs in its output directory, is granted it with <code>--add-dir</code>, and
+the prompt names it.</p>
 </li>
 <li>
 <p><strong>Refused before launch</strong>, for every family, with a line saying what to fix:</p>
@@ -400,7 +401,9 @@ before its reset, moving no ref, and one line names the lane and the branch.</p>
 </li>
 </ul>
 <p>A builder whose family has no sandbox mechanism (<code>generic</code>, <code>other</code>, any unknown name)
-prints one line per Do containing <code>ran unconfined</code> and its family's name.</p>
+prints one line per Do containing <code>ran unconfined</code> and its family's name. So does any
+other <code>cwd_discovery</code> family, and a claude builder with <code>[leaves.builder] sandbox = false</code>
+(<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>).</p>
 <p><strong>The target's git metadata (#1029).</strong> A lane's git metadata lives under the <em>primary</em>
 checkout's <code>.git</code> (<code>&lt;common&gt;/worktrees/&lt;lane&gt;/</code>), outside the lane, and the driver runs
 git there next with its own rights. So what tells git where a repository is gets checked,
@@ -806,9 +809,9 @@ in <code>&lt;instance&gt;.pdca-do/</code>, next to the instance root, outside th
 Its path is in <strong><code>$PDCA_DO_OUTPUT</code></strong> and in the prompt, and the retries of one Do share
 it. The builder writes <code>patch.diff</code>, the test (at the brief's path, relative to that
 directory) and <code>build-notes.md</code> there. Every builder family with a grounding flag is
-granted the directory (<code>--add-dir</code>): a codex builder on top of the bundle it already had,
-a claude builder on top of the worktree. A claude builder still runs from the instance
-root. (Note for #977: this slice already adds the claude <code>--add-dir &lt;output dir&gt;</code> grant.)</p>
+granted the directory (<code>--add-dir</code>): a codex builder on top of the bundle it already had.
+A claude builder (and any other <code>cwd_discovery</code> family) runs IN it, its cwd, granted the
+worktree (<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>).</p>
 <p><strong>Copy-in.</strong> When the builder exits 0, the driver copies exactly those names into the
 bundle, <code>patch.diff</code> last, each with the mode a new file gets there. It reads the test
 path(s) from the brief before the builder starts. Nothing else the builder left in its
@@ -863,12 +866,13 @@ put back and what it planted is taken out, so a retry reads every file another b
 close marker included, still refuses that Do, even when the attempt after it was clean.
 The retry is not started if something cannot be put back or taken out then, if a file
 from the hold list above appeared (it stays, as the hold), if the bundle cannot be listed,
-or if the lane check before it (&quot;No ref moves&quot; above) found the lane's <code>HEAD</code> or git files
-changed. Do then refuses with one line naming each such file, and the builder's error log
-is not marked as a failed leaf. A Ctrl-C that lands while an entry is being put back
-before a retry stops the Do there too: the retry is not started, and the Ctrl-C goes on
-once that line is out. A Do-owned file an attempt wrote straight into the bundle waits for
-the end of Do, where it is handled as below.</p>
+if the lane check before it (&quot;No ref moves&quot; above) found the lane's <code>HEAD</code> or git files
+changed, or if a claude builder's seed no longer reads back as the driver wrote it
+(<a href="#where-the-claude-builder-runs-issue-1054">below</a>). Do then refuses with one line naming
+each such file, and the builder's error log is not marked as a failed leaf. A Ctrl-C that
+lands while an entry is being put back before a retry stops the Do there too: the retry is
+not started, and the Ctrl-C goes on once that line is out. A Do-owned file an attempt
+wrote straight into the bundle waits for the end of Do, where it is handled as below.</p>
 <p><strong>What is named but not put back.</strong> The driver holds at most 1 MiB for one file and
 64 MiB in all, counted in a fixed order so that a bundle holds the same entries on every
 host: <code>brief.md</code>, then the other top-level files by name, then each directory by name with
@@ -901,17 +905,18 @@ still read and change that bundle. They do not confine the builder (#977 does), 
 do not look at any other bundle.</p>
 <p>#977 lands in four parts. The first (#1029) closes the in-place fallback for every family
 but claude: with no worktree, no codex, gemini or generic builder runs at the instance root
-any more — each runs in the target checkout instead, and a claude builder is granted that
-checkout but still runs from the root until #1030 — and an isolation failure never falls
+any more — each runs in the target checkout instead — and an isolation failure never falls
 back to the operator's checkout
 (<a href="#isolated-in-a-worktree-issue-94">The tree the builder edits</a>). It also guards
 the lane's git metadata and the driver's own lane git, and makes every builder with no
-sandbox mechanism say so. It confines no builder itself. Until the other three land —
-#1030 (the claude builder runs outside the instance root under a seeded sandbox), #1031
-(codex) and #1032 (gemini) count a builder as confined only when its sandbox is on:</p>
+sandbox mechanism say so. It confines no builder itself. #1030 (split into #1052, #1053
+and #1054) moves the claude builder out of the instance root, into its output directory
+under a seeded sandbox
+(<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>). Until the
+other two land — #1031 (codex) and #1032 (gemini) — count a builder as confined only when
+its sandbox is on:</p>
 <ul>
-<li>An unconfined builder can still write into the bundle. The checks above are the guard.
-A claude builder still runs from the instance root (#1030 moves it).</li>
+<li>An unconfined builder can still write into the bundle. The checks above are the guard.</li>
 <li>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
 accepted <code>SUMMARY.md</code>) into ANOTHER bundle, or change the files there. That bundle then
 reads <code>COMPLETE</code> and is never built again, so its own checks never run. #977 closes this
@@ -939,6 +944,121 @@ round rebuilds on the changed entry and does not flag it again, so put it right 
 before then. If the builder renamed such an <code>iteration-v*</code> archive to another
 <code>iteration-v*</code> name and left a link in its place, that name counts as a new archive and
 is taken out with what it holds, as above, so the link points nowhere.</li>
+</ul>
+<h3 id="where-the-claude-builder-runs-issue-1054">Where the claude builder runs (issue #1054)</h3>
+<p>A claude builder runs <strong>in its output directory</strong> (<code>$PDCA_DO_OUTPUT</code>), never the instance
+root, the bundle or the tree it edits. Every Claude Code setting source is off
+(<code>--setting-sources &quot;&quot;</code>): no user, project or local settings load, nor the <code>.claude/</code> of
+the tree it edits, of a directory it is granted or of its output directory's parents — no
+agent, skill, command or hook of theirs. Only managed policy, the operator's own, still
+loads. No MCP server starts either (<code>--strict-mcp-config</code>): with every setting source off,
+Claude Code still loads the <a href="http://claude.ai">claude.ai</a> connectors of the account it runs as, MCP servers
+whose tools act outside the sandbox. The driver hands it its seed by flag instead:
+<code>--settings &lt;out&gt;/.claude/settings.json</code>, and the <code>builder</code> agent with <code>--agents &lt;out&gt;/.claude/agents.json</code>. A <code>.claude/</code> in the tree it edits changes neither. Claude Code
+reads <code>--agents</code> from a file only under <code>-p</code>, so a claude builder runs headless. It runs
+as that agent, <code>--agent builder</code>: where neither its argv nor its <code>agent</code> key names it,
+the driver adds it. An agent handed over but not named would only be a subagent the
+session may never call, and the guard hook on it would never run for the builder's own
+calls.</p>
+<p><strong>The seed.</strong> <code>&lt;out&gt;/.claude/settings.json</code> turns Claude Code's sandbox on and fail-closed
+(<code>enabled</code>, <code>allowUnsandboxedCommands: false</code>, <code>failIfUnavailable: true</code>). The builder
+writes to exactly:</p>
+<ul>
+<li>the tree it edits: the lane worktree, or the target checkout with no worktree;</li>
+<li>its lane's own git dir and, of the git dir every lane shares, only <code>objects/</code> (#1052
+makes that safe), so <code>git add</code> / <code>git commit</code> work in the lane. No shared ref,
+<code>packed-refs</code> or other lane lies in a place it writes;</li>
+<li>its output directory.</li>
+</ul>
+<p>It may read anywhere. Its prompt names its <code>brief.md</code>, the instance root (for <code>pdca.toml</code>
+and <code>docs/INTEGRATION.md</code>) and the instance's <code>AGENTS.md</code> / <code>CLAUDE.md</code>, as read-only.
+<code>Edit</code> deny rules, written by spelling (nothing is made to deny a path), cover the bundle,
+the instance root in its given and resolved spellings, a bundle root outside it, every
+other entry of <code>&lt;instance&gt;.pdca-do/</code> (by pattern, so one made after launch too), the seeded
+<code>.claude/</code>, and what git runs (<code>hooks/</code>, <code>config.worktree</code>, <code>modules/</code>). The instance's own
+<code>permissions.deny</code> and <code>permissions.ask</code> rules, from <code>.claude/settings.json</code> and
+<code>.claude/settings.local.json</code>, are merged in, made absolute where they were relative to the
+old cwd. The <code>[leaves.sandbox]</code> exemptions, the network keys of the instance's settings and
+the credential deny carry over as they do for a Check leaf
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>). Under the sandbox its tool cache (<code>XDG_CACHE_HOME</code>,
+<code>PRE_COMMIT_HOME</code>) is this Do's own, inside its output directory.</p>
+<p><strong>The agent and its guard.</strong> The delivered <code>builder</code> agent is the instance's
+<code>.claude/agents/builder.md</code>: its body as the prompt, and its <code>name</code>, <code>description</code>,
+<code>tools</code>, <code>model</code> and <code>hooks</code> read in the stock shape the template renders (a narrow check,
+no YAML parser; blank lines and <code>#</code> comments are ignored). Where the instance ships
+<code>.claude/hooks/builder_guard.py</code> it is copied under the output directory, so the stock
+registration (<code>python3 &quot;$CLAUDE_PROJECT_DIR/.claude/hooks/builder_guard.py&quot;</code>) runs that
+copy. The two go together. An instance rendered with <code>ship_merge_guard = false</code> has
+neither, and the builder launches with no hook; one with only the registration, or only
+the guard file, is refused (below). A claude builder gets no <code>gh</code> PATH shim, so a guard
+file its agent does not register would leave it with no STOP guard at all.</p>
+<p><strong>Refused before launch</strong>, with one line naming what, and no attempt counted. Everything
+the instance's config, the argv, the flow or the host decides alone is refused before the
+lane lock and <code>worktree.ensure</code>, so such a Do leaves no lane work behind:</p>
+<ul>
+<li>a <code>builder.md</code> that is missing or not the stock shape: another front-matter key, a key
+set twice, a hook other than the stock guard registration (the line names its hook
+event, a malformed entry included);</li>
+<li>a guard registration whose <code>builder_guard.py</code> is missing, a guard file that cannot be
+read, or a guard file its <code>builder.md</code> does not register (the line names both files);</li>
+<li>an instance settings file that is there but cannot be read (a link that leads nowhere,
+not a file, unreadable, malformed JSON or JSON nested deeper than the driver reads), or
+that registers a hook: a hook runs outside the sandbox, and the driver neither carries
+one in nor drops one. The line names the file and each hook event, however malformed
+the <code>hooks</code> entry. A <code>&quot;hooks&quot;: null</code> refuses too, its line saying no event object was
+supplied: only a <code>hooks</code> key that is absent, or <code>{}</code>, registers none;</li>
+<li>an argv — the builder's own, a routed <code>[[leaves.builder_variant]]</code>'s or an escalation
+rung's — that is not a shape a confined Check leaf may have
+(<a href="/guide/05-check.html#the-leaf-sandbox">05</a>): <code>claude</code> (or <code>node</code> running Claude Code's
+<code>cli.js</code>) with listed options only. None of <code>--add-dir</code>, <code>--settings</code>,
+<code>--setting-sources</code>, <code>--agents</code>, <code>--mcp-config</code> or <code>--dangerously-skip-permissions</code>; no
+MCP tool (<code>mcp__…</code>) among what <code>--allowedTools</code> allows; no <code>--permission-mode</code> but
+<code>default</code>, <code>acceptEdits</code>, <code>plan</code> or <code>dontAsk</code>; no agent but <code>builder</code>. The template's
+own argv passes;</li>
+<li>a builder that would not run headless — <code>interactive = true</code>, or an argv with no <code>-p</code>
+(or <code>--print</code>) — the routed variant or rung included, which inherits <code>interactive</code> from
+<code>[leaves.builder]</code> unless it sets its own: the <code>builder</code> agent and its guard hook would
+not load;</li>
+<li>a flow environment that would keep the seed from loading or the hooks it hands over
+from running (<code>CLAUDE_CODE_SIMPLE</code>, <code>CLAUDE_CODE_SAFE_MODE</code>, and the variables that
+refuse a Check leaf);</li>
+<li>a seed that cannot be written, or that does not read back as written: each seeded file
+is read back before launch and must hold exactly the bytes the driver wrote, since under
+<code>-p</code> Claude Code ignores, without a word, a settings file it cannot load. Also an output
+base that cannot be listed;</li>
+<li>a tree it edits that lies inside the instance root, the bundle root or the bundle,
+which its seed denies;</li>
+<li>under the sandbox, a host where it cannot start: on Linux, <code>bwrap</code> or <code>socat</code> missing
+from the PATH a claude leaf gets, or #950's nested-user-namespace probe failing — the
+checks behind <code>pdca doctor</code>'s rows, which counts a claude builder too. The line names
+the fix and the opt-out.</li>
+</ul>
+<p><strong>The seed, again before each attempt.</strong> Claude Code reads the seed afresh at every spawn,
+and an attempt may rewrite it, so the driver reads it back once more as the last thing
+before each attempt is spawned: attempt 1 and every retry, whether the Do runs
+<code>[leaves.builder]</code>, a routed variant or an escalation rung. A seed that no longer reads as
+the driver wrote it stops Do before that attempt is spawned, with one line naming the
+file; before attempt 1 the attempt is counted by then, as it is when an owned file turns
+unreadable that late.</p>
+<p><strong>The opt-out.</strong> <code>[leaves.builder] sandbox = false</code> drops the <code>sandbox</code> block and nothing
+else: the output-directory cwd, the flag-level delivery, the <code>Edit</code> denies and the merged
+rules stay, and each Do prints one line containing <code>ran unconfined</code> and <code>claude</code>.</p>
+<p><strong>What still holds.</strong></p>
+<ul>
+<li>A command in <code>[leaves.sandbox] unsandboxed_commands</code> runs outside the sandbox,
+filesystem included, as it does for a Check leaf.</li>
+<li>The sandbox has no network by default, so <code>git push</code>, <code>gh</code> and dependency installs
+fail unless the instance's settings grant the hosts (<code>sandbox.network.allowedDomains</code>).
+A builder that needs one should declare it in <code>build-notes.md</code>, not work around it.</li>
+<li>A host whose sandbox cannot start refuses every claude Do until #950's installer
+(<code>make sandbox-install</code>) has run, or <code>[leaves.builder] sandbox = false</code> is set.</li>
+<li>Any other <code>cwd_discovery</code> family (one of your own, or codex or gemini set so) runs in its
+output directory too, never the instance root, but gets no seed: it runs unconfined, and
+its one line names its family. It finds no hook of the instance's from there, so a STOP
+hook of its own (<code>native_guard = true</code>) is lost with the instance root as its discovery
+root: such a builder gets the driver's <code>gh</code> PATH shim in its place, as a family with no
+hook does, and its line says so. A <code>generic</code> builder whose argv runs <code>claude</code> is told to
+set <code>family = &quot;claude&quot;</code>.</li>
 </ul>
 <h3 id="what-do-produces">What Do produces</h3>
 <p>Three artifacts, which the builder writes into its output directory and the driver

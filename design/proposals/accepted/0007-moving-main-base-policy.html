@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal: Base policy for a moving `main`: pin per bundle, catch up at publish and fold — PDCA Harness</title>
+<meta name="description" content="A flow run takes hours. While it runs, other people merge into the target&#x27;s main:">
+<meta property="og:title" content="Proposal: Base policy for a moving `main`: pin per bundle, catch up at publish and fold — PDCA Harness">
+<meta property="og:description" content="A flow run takes hours. While it runs, other people merge into the target&#x27;s main:">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="proposal-base-policy-for-a-moving-main-pin-per-bundle-catch-up-at-publish-and-fold">Proposal: Base policy for a moving <code>main</code>: pin per bundle, catch up at publish and fold</h1>
+<blockquote>
+<p>Enhancement proposals (KEP/RFC-style) are how larger changes and milestone plans are
+proposed. Move this file from <code>draft/</code> to <code>accepted/</code> when accepted; an accepted proposal
+is never edited — a later proposal supersedes it, recorded in <code>../proposals/README.md</code>.
+If a decision is foundational rather than a change, it may instead warrant an ADR.</p>
+</blockquote>
+<h2 id="motivation">Motivation</h2>
+<p>A flow run takes hours. While it runs, other people merge into the target's <code>main</code>:
+Dependabot bumps, workflow pins, a human's own PR. The harness has no rule for this. <strong>No
+step of a run records which commit of <code>main</code> it used.</strong> Each step reads the ref name
+<code>&lt;base_remote&gt;/&lt;base&gt;</code> again and gets whatever that name points to at that moment.</p>
+<p>What the user sees when <code>main</code> moves mid-run:</p>
+<ul>
+<li><strong>A spurious red at Check.</strong> Check rebuilds base + <code>patch.diff</code> in a lane worktree. A
+fetch by another lane can move the shared remote-tracking ref between Do and Check. If
+the new commit touches a file the patch edits, the patch no longer applies and the gate
+fails closed, though the fix itself is fine.</li>
+<li><strong>A verdict about the wrong base.</strong> Verify gets the base as a ref name
+(<code>PDCA_VERIFY_BASE</code>, <code>PDCA_BRIEF_BASE</code>). A target's <code>run-verify.sh</code> that resets to that
+name runs red→green on a <code>main</code> the build never saw.</li>
+<li><strong>No PR at all.</strong> Publish runs <code>checkout -B &lt;branch&gt; &lt;base&gt;</code> and then <code>git apply</code>. If
+<code>main</code> changed a file the patch edits, the apply fails and nothing is pushed: a bundle
+with a green Check gets no PR.</li>
+<li><strong>A conflict blamed on the wrong owner.</strong> A stack-mode line never follows <code>main</code>, but a
+wave branch cut from a newer <code>main</code> brings <code>main</code>'s new commits onto the line. A
+<code>Cargo.lock</code> bump that overlaps a line bundle is reported as an &quot;undeclared cross-wave
+overlap&quot; between bundles, and the run stops or the bundle is held. On getwyrd/wyrd the
+issue_1011 line was 13 commits behind <code>main</code> when six Dependabot PRs merged.</li>
+</ul>
+<p>This was handled one cycle at a time: #626 (squash/rebase merges), #655 (hold when the
+line lacks a merged prerequisite), #765 (per-bundle bases take mid-run <code>main</code> commits),
+#893/#894 (refresh a continued line), #756/#757 (blame and advice under a moved base).
+Each fix was right where it was found, but none stated a rule, so the next case needed a
+new one. Proposal 0004 (<code>draft/0004-act-architecture-review.md</code>) uses this cluster as its
+example. The shared cause was filed as #946–#949. This proposal makes the rule explicit
+so those four issues, #765 and later cases are built against one policy.</p>
+<h2 id="design">Design</h2>
+<p>The rule, in one line: <strong>build, check and verify on a pinned commit; meet the current
+<code>main</code> only at the edges where work leaves the bundle (publish, fold), and meet it with a
+merge that never stops the run.</strong></p>
+<h3 id="1-pin-the-base-per-bundle-946">1. Pin the base per bundle (#946)</h3>
+<p>When Do starts a bundle, it fetches once, resolves <code>&lt;base_remote&gt;/&lt;base&gt;</code> to a commit and
+records it in the bundle as <code>base_sha</code> (next to the other bundle records, and shown in
+<code>SUMMARY.md</code>). From then on:</p>
+<ul>
+<li>Do builds on <code>base_sha</code> (<code>worktree.ensure</code>, <code>template/src/pdca_harness/worktree.py:375</code>).</li>
+<li>Check's <code>rebuild_for_gate</code> (<code>worktree.py:245</code>) resets to <code>base_sha</code>, not the ref name.
+Its docstring already promises &quot;the base ref must stay the one Do built against&quot;; the
+pin makes it true.</li>
+<li>Verify exports <code>base_sha</code> in <code>PDCA_BASE</code> / <code>PDCA_VERIFY_BASE</code> / <code>PDCA_BRIEF_BASE</code>
+(<code>gates.py:535-572</code>): a commit, not a name.</li>
+<li>An iterate (<code>--iterate-do</code>) takes a fresh pin. Each build round records its own
+<code>base_sha</code>, archived with the round.</li>
+</ul>
+<p>The pin is <strong>per bundle</strong>, not per run. Two bundles of one run may build on different
+commits of <code>main</code>. Each is consistent with itself, and none waits for a run-wide snapshot.</p>
+<h3 id="2-catch-up-at-publish-947">2. Catch up at publish (#947)</h3>
+<p>Publish creates the branch from <code>base_sha</code> and applies <code>patch.diff</code> there, where the
+patch is known to fit (<code>publish.py:298-301</code> today uses the fresh base). Then it merges the
+current <code>&lt;base_remote&gt;/&lt;base&gt;</code> into the branch:</p>
+<ul>
+<li><strong>Clean merge:</strong> push it. The PR is up to date with <code>main</code>.</li>
+<li><strong>Real conflict:</strong> abort the merge and push the branch on <code>base_sha</code>. Say once, in
+stderr and in the PR body, that the PR is behind <code>main</code> and needs &quot;Update branch&quot; or a
+rebuild. The PR is never dropped.</li>
+</ul>
+<p><code>_pinned_base</code> (<code>publish.py:1042</code>), today the only pinned commit in the harness and used
+only for host CI, reads the published result as before.</p>
+<h3 id="3-catch-up-at-the-fold-948">3. Catch up at the fold (#948)</h3>
+<p>Before each in-run wave fold, if <code>&lt;base_remote&gt;/&lt;base&gt;</code> is not an ancestor of the line,
+merge it into the line as <strong>one append-only merge commit</strong>. This uses the same mechanism
+#893 uses for a continued line: <code>_take_in_base</code> (<code>integrate.py:2099</code>), the
+<code>_undone_paths</code> judgement (<code>:2266</code>) and <code>_reset_line</code> (<code>:2332</code>).</p>
+<ul>
+<li><strong>Clean:</strong> keep the merge, then fold the wave as today.</li>
+<li><strong>Conflict:</strong> drop the catch-up with one warning naming the paths and the line bundles
+whose changes conflict with <code>main</code> there, and fold onto the line as it was. The run
+does not stop. The bundles named are recorded for the run, for #756 and #757 to use.</li>
+</ul>
+<p>Then, when <code>[driver].regate_between_waves</code> is on (off by default), the existing re-gate runs
+on the result. A conflict that only <code>main</code>
+brings in is reported as <code>main</code>'s, not as an overlap between two bundles.</p>
+<h3 id="4-a-runs-pr-merged-mid-run-counts-as-done-949">4. A run's PR merged mid-run counts as done (#949)</h3>
+<p>When a bundle's branch is gone because its PR merged into <code>main</code> with a merge commit, and
+the merged head is in the base, the bundle counts as satisfied. <code>_gone_branch</code>
+(<code>integrate.py:1799</code>) stops merging all of <code>main</code> and stopping on conflicts from unrelated
+commits. Bringing the rest of <code>main</code> in follows rule 3. Squash and rebase merges stay out
+of scope (#626: stack mode requires merge commits).</p>
+<h3 id="5-per-bundle-bases-765">5. Per-bundle bases (#765)</h3>
+<p><code>build_bundle_base</code> (<code>integrate.py:1139</code>) starts a dependent's own base from that bundle's
+<code>base_sha</code> instead of a freshly fetched base. #765's question is settled as &quot;per bundle&quot;.
+The <code>flow.py</code> comment that says the line does not follow the base (<code>flow.py:1216</code>) is
+rewritten to state rules 3 and 4.</p>
+<h3 id="6-unchanged">6. Unchanged</h3>
+<ul>
+<li><strong>Merge mode</strong> already catches up correctly (<code>gh pr update-branch</code>, then
+<code>gh pr merge --match-head-commit</code>; <code>merge.py:799 _merge_one</code>). The gap when
+<code>merge_requires = &quot;required&quot;</code> stays a documented limit: branch protection's &quot;require
+up to date&quot; closes it.</li>
+<li><strong>No rebase anywhere.</strong> The line and PR branches stay append-only (#591).</li>
+<li>The #655 holds (<code>flow.py:1104 _runnable</code>, <code>_line_lacks_merge</code> <code>:1655</code>,
+<code>_base_lacks_merge</code> <code>:1622</code>) stay. They decide whether a <em>prerequisite</em> is present, which
+pinning does not change.</li>
+<li><strong><code>Onto branch</code> publishes</strong> (<code>_publish_stacked</code>, <code>publish.py</code>, #54) keep their
+<code>git apply --check</code> against the freshly fetched PR branch, and keep failing loudly
+when that branch moved. The base there is someone's PR branch, not <code>main</code>. Merging its
+new tip in would mix unreviewed PR commits into what was tested. This is a decided
+exception to rule 2.</li>
+<li><strong><code>pdca drift</code></strong> (<code>drift.py:73</code>) stays a manual command. <code>flow</code> does not call it:
+publish's catch-up and its &quot;behind main&quot; note already cover what it would report.</li>
+</ul>
+<h3 id="7-turning-catch-up-off-drivercatch_up_base">7. Turning catch-up off: <code>[driver].catch_up_base</code></h3>
+<p>Some targets do not allow merge commits on PR branches (for example, branch protection
+that requires linear history). For them, a new <code>[driver].catch_up_base</code> setting
+(default <code>true</code>) turns off the catch-up merges of rules 2 and 3, leaving the pin only:</p>
+<ul>
+<li>Publish opens the PR on <code>base_sha</code> with the &quot;behind main&quot; note whenever <code>main</code> has
+moved.</li>
+<li>The fold skips the catch-up merge and folds onto the line as it is. A conflict that
+only <code>main</code> brings in is then reported as today.</li>
+</ul>
+<p>Pinning (rule 1) and rule 4 do not depend on the setting.</p>
+<h3 id="today-vs-proposed">Today vs proposed</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Today</th>
+<th>Proposed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Do</td>
+<td>resets to the ref name; nothing recorded</td>
+<td>records and builds on <code>base_sha</code></td>
+</tr>
+<tr>
+<td>Check</td>
+<td>re-reads the ref name; a fetch from another lane can move it</td>
+<td>rebuilds on <code>base_sha</code></td>
+</tr>
+<tr>
+<td>Verify</td>
+<td><code>PDCA_*_BASE</code> = ref name</td>
+<td><code>PDCA_*_BASE</code> = <code>base_sha</code></td>
+</tr>
+<tr>
+<td>Publish</td>
+<td>fresh base + <code>git apply</code>; fails if <code>main</code> moved under the patch</td>
+<td>apply on <code>base_sha</code>, merge current base; on conflict publish behind with a note</td>
+</tr>
+<tr>
+<td>Fold (stack)</td>
+<td>line never follows <code>main</code>; <code>main</code>-only conflicts blamed on bundles, run stops</td>
+<td>one append-only catch-up merge per fold; on conflict warn and go on</td>
+</tr>
+<tr>
+<td>Merged mid-run</td>
+<td>merges all of <code>main</code>, may stop on unrelated conflicts</td>
+<td>counts as done; rest of <code>main</code> per fold rule</td>
+</tr>
+<tr>
+<td>Per-bundle base</td>
+<td>fresh <code>main</code> per dependent</td>
+<td>that bundle's <code>base_sha</code></td>
+</tr>
+<tr>
+<td>Merge mode</td>
+<td><code>update-branch</code> + <code>--match-head-commit</code></td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Pin once per run.</strong> One <code>main</code> commit for every bundle and the line. All bundles share
+one base, which is simple to reason about. But long runs fall further behind, every PR
+needs a manual &quot;Update branch&quot;, and an iterate hours later still builds on an old <code>main</code>.
+Rejected: it just moves the problem to merge time.</li>
+<li><strong>Pin only, no automatic catch-up.</strong> Do #946 alone: each bundle is consistent, and
+publish and fold keep refusing with a better message. Rejected: the failed publish and
+the spurious fold stop, the two costliest symptoms, would remain.</li>
+<li><strong>Rebase onto the current <code>main</code> at publish/fold.</strong> Gives a linear history, but rewrites
+pushed commits, breaks the append-only line (#591) and invalidates the commits stacked
+dependents carry. Rejected.</li>
+<li><strong>Wire <code>drift</code> into the flow</strong> (<code>drift.py:73 check_bundle</code>, <code>needs-rebase</code>). That only
+detects the problem, and once publish catches up there is little left for it to
+report. Rejected (see §6).</li>
+<li><strong>Detect merge-commit restrictions automatically</strong> (read the repository's merge
+settings or branch protection, as #626 does for squash) instead of a setting. That
+needs no configuration, but needs more code and host-specific reads. Rejected in favour
+of the explicit <code>catch_up_base</code> setting (§7).</li>
+</ul>
+<h2 id="graduation-criteria">Graduation criteria</h2>
+<ul>
+<li>#946–#949 and #765 each land with the test their issue names.</li>
+<li>One real-git scenario, through <code>flow</code>, where <code>main</code> gains a commit touching a path in a
+bundle's patch <strong>between Do and Check</strong>, <strong>between Check and publish</strong> and <strong>between two
+folds</strong>:
+<ul>
+<li>Check stays green and attests <code>base_sha</code>;</li>
+<li>publish opens a PR, up to date when the merge is clean, behind with a note when not;</li>
+<li>the fold does not stop, and no bundle is blamed for <code>main</code>'s commit.</li>
+</ul>
+</li>
+<li><code>SUMMARY.md</code> shows the <code>base_sha</code> each build round used.</li>
+<li>With <code>[driver].catch_up_base = false</code>, the same scenario publishes on <code>base_sha</code> with
+the note and folds without a catch-up merge.</li>
+<li>#1048 rewrites the documented limits in <code>docs/07-crosscutting.md</code> and the <code>flow.py</code>
+comment to state the rule.</li>
+</ul>
+<h2 id="security-impact">Security impact</h2>
+<p>No new untrusted input. <code>base_sha</code> is resolved from the target's own remote, the same
+source the ref name comes from today. Catch-up merges bring in only commits already on the
+target's base branch, which publish and fold take in today as well. The catch-up merge
+commit is made by the driver and signed off (<code>--signoff</code>), as fold merges already are
+(<code>integrate.py:2367</code>).</p>
+<h2 id="backward-compatibility">Backward compatibility</h2>
+<ul>
+<li>Bundles recorded before this change have no <code>base_sha</code>. Check and publish fall back to
+the ref name for them with one stderr note, which is today's behaviour.</li>
+<li>The bundle record gets one new field. Nothing is removed.</li>
+<li>Stack-mode lines get extra merge commits from <code>main</code>. PR diffs on GitHub are unaffected,
+since the merge-base moves along with them.</li>
+<li>One new, optional <code>pdca.toml</code> key, <code>[driver].catch_up_base</code> (default <code>true</code>).
+Existing configurations get the catch-up without any change.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<p>Decided 2026-12-05 (Eduard Ralph):</p>
+<ul>
+<li><strong>Drift in <code>flow</code>:</strong> no. <code>pdca drift</code> stays manual (§6).</li>
+<li><strong><code>apply --check</code> on <code>Onto branch</code> publishes:</strong> keeps failing loudly. A decided
+exception to rule 2 (§6).</li>
+<li><strong>Turning catch-up off:</strong> a <code>[driver].catch_up_base</code> setting, default <code>true</code> (§7).</li>
+</ul>
+<p>Follow-ups this proposal does not settle:</p>
+<ul>
+<li>None of the rules in the Design section removes #756 or #757 (0.67.0). Both arise when a
+bundle on the line no longer merges onto the moved <code>main</code>. That is exactly the case
+where rule 3 drops the catch-up, so the line stays on the old <code>main</code> and the held
+bundle is still blamed (#756), or advised onto a base that cannot be built (#757).
+Rule 3's dropped catch-up is, however, the first point where the run knows <em>which</em>
+line bundles no longer fit <code>main</code>. #948 should record them (not only the paths) in
+its warning, and #756 and #757 build on that result: they depend on #948.</li>
+</ul>
+<p>Decided at acceptance (05.12.2026):</p>
+<ul>
+<li><strong>ADR:</strong> yes. The rule that &quot;the base&quot; is a pinned commit per bundle, met with the
+current <code>main</code> only at publish and fold, is recorded as ADR-0023 (Proposed).</li>
+</ul>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

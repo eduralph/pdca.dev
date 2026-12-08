@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0023. The base is a pinned commit per bundle; the current main is met only at publish and fold, by merge — PDCA Harness</title>
+<meta name="description" content="A flow run takes hours, and the target&#x27;s base branch keeps moving while it runs:">
+<meta property="og:title" content="0023. The base is a pinned commit per bundle; the current main is met only at publish and fold, by merge — PDCA Harness">
+<meta property="og:description" content="A flow run takes hours, and the target&#x27;s base branch keeps moving while it runs:">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="0023-the-base-is-a-pinned-commit-per-bundle-the-current-main-is-met-only-at-publish-and-fold-by-merge">0023. The base is a pinned commit per bundle; the current main is met only at publish and fold, by merge</h1>
+<h2 id="context">Context</h2>
+<p>A flow run takes hours, and the target's base branch (<code>main</code>) keeps moving while it runs:
+Dependabot bumps, workflow pins, other people's merges. Until now the harness had no rule
+for this. Each step named the base by its ref, <code>&lt;base_remote&gt;/&lt;base&gt;</code>, and read whatever
+commit that ref pointed to at the time. Do, Check, verify and publish could each see a
+different <code>main</code>.</p>
+<p>The symptoms were handled one cycle at a time: squash and rebase merges (#626), holding a
+bundle whose line lacks a merged prerequisite (#655), per-bundle bases picking up mid-run
+commits (#765), refreshing a continued line (#893, #894), and blame and advice after the
+base moved (#756, #757). Each fix was right where it was found. Without a rule the next
+case needed a new fix: a spurious red at Check, a publish that pushed nothing, or a fold
+that stopped the run and blamed a bundle for a conflict only <code>main</code> brought in. Proposal
+0004 cites this cluster as its example, and the shared cause was filed as #946–#949.</p>
+<p>The forces:</p>
+<ul>
+<li>A check is only worth something if it judged the exact tree that was built. That calls
+for a fixed base.</li>
+<li>A PR is only useful to a reviewer if it applies to <code>main</code> as it is now. That calls for
+following the base.</li>
+<li>The integration line and pushed PR branches are append-only (#591). Stacked dependents
+carry their prerequisites' commits, so nothing pushed may be rewritten.</li>
+<li>Some targets don't allow merge commits on PR branches.</li>
+</ul>
+<p>Proposal 0007 weighed one pin per run, a pin with no catch-up, and rebasing onto the
+current <code>main</code>, and chose the rule below.</p>
+<h2 id="decision">Decision</h2>
+<p>We will treat the base of a bundle as a <strong>commit, pinned once per bundle</strong>, not as a ref
+name. We will meet the current <code>main</code> only where work leaves the bundle: at publish and
+before a wave fold, and only by merge.</p>
+<ul>
+<li><strong>Pin.</strong> When Do starts a build round, it MUST resolve <code>&lt;base_remote&gt;/&lt;base&gt;</code> to a
+commit and record it in the bundle as <code>base_sha</code>. Do, Check's rebuild, verify
+(<code>PDCA_BASE</code>, <code>PDCA_VERIFY_BASE</code>, <code>PDCA_BRIEF_BASE</code>) and the publish apply MUST use that
+commit. Each round, including an iterate, takes its own pin. A dependent's own base
+starts from its pinned commit.</li>
+<li><strong>Catch up at publish.</strong> Publish applies the patch on <code>base_sha</code>, then merges the current
+base in. On a conflict it publishes on <code>base_sha</code> with one &quot;behind main&quot; note. An
+accepted bundle MUST NOT be left without a PR because <code>main</code> moved.</li>
+<li><strong>Catch up at the fold.</strong> Before each in-run wave fold, the line takes one append-only
+merge of the current base. On a conflict the catch-up is dropped with one warning naming
+the paths and the line bundles that conflict with <code>main</code>, and the fold goes on. A
+conflict that only <code>main</code> brings in MUST NOT stop the run or be blamed on a bundle.</li>
+<li><strong>Merged mid-run counts as done.</strong> A run's own PR that is already merged into the base,
+by merge commit, counts as satisfied.</li>
+<li><strong>No rebase.</strong> Catching up never rewrites a pushed commit.</li>
+<li><strong>Opt-out.</strong> <code>[driver].catch_up_base</code> (default <code>true</code>) turns the two catch-up merges off
+for targets that forbid merge commits on PR branches. The pin and the merged-mid-run
+rule still apply.</li>
+<li><strong>Exceptions.</strong> Publishing onto an existing PR's branch (<code>Onto branch</code>) keeps failing
+loudly when that branch moved: its base is someone's PR branch, not <code>main</code>. Merge mode
+keeps its own catch-up (<code>gh pr update-branch</code>, <code>--match-head-commit</code>). <code>pdca drift</code>
+stays a manual command.</li>
+</ul>
+<p>We reject one pin per run (long runs go stale), a pin with no catch-up (publish still
+refuses and folds still stop), and rebasing (it rewrites history that dependents carry).</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>Check and verify always attest the tree Do built. A mid-run merge to <code>main</code> no longer
+causes a red Check or a failed publish.</li>
+<li>Two bundles of one run can be built on different <code>main</code> commits. Each is consistent
+with itself, but a run no longer has a single base it can name.</li>
+<li>PR branches and the integration line get merge commits from <code>main</code>. History is less
+linear, and targets that require linear history have to set <code>catch_up_base = false</code>
+and live with PRs that open behind <code>main</code>.</li>
+<li>When the catch-up merge conflicts, the PR or line stays behind <code>main</code>. A human resolves
+it with &quot;Update branch&quot; or a rebuild. The run reports this but doesn't fix it.</li>
+<li>The bundle record gains <code>base_sha</code>. Bundles recorded before it have none and fall back
+to the ref name with a note.</li>
+<li>Follow-on work: #946, #947, #948, #949, #765, and the docs in #1048. #756 and #757 still
+apply and build on the line bundles a dropped catch-up names (#948).</li>
+<li>Reversing this later means going back to ref names in every step. The <code>base_sha</code>
+records would stay, harmless.</li>
+</ul>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

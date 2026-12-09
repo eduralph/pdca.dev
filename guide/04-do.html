@@ -402,8 +402,10 @@ before its reset, moving no ref, and one line names the lane and the branch.</p>
 </ul>
 <p>A builder whose family has no sandbox mechanism (<code>generic</code>, <code>other</code>, any unknown name)
 prints one line per Do containing <code>ran unconfined</code> and its family's name. So does any
-other <code>cwd_discovery</code> family, and a claude builder with <code>[leaves.builder] sandbox = false</code>
-(<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>).</p>
+other <code>cwd_discovery</code> family, a claude builder with <code>[leaves.builder] sandbox = false</code>
+(<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>), and a codex
+builder whose argv does not read as confined
+(<a href="#how-the-codex-builder-is-confined-issue-1031">How the codex builder is confined</a>).</p>
 <p><strong>The target's git metadata (#1029).</strong> A lane's git metadata lives under the <em>primary</em>
 checkout's <code>.git</code> (<code>&lt;common&gt;/worktrees/&lt;lane&gt;/</code>), outside the lane, and the driver runs
 git there next with its own rights. So what tells git where a repository is gets checked,
@@ -809,7 +811,9 @@ in <code>&lt;instance&gt;.pdca-do/</code>, next to the instance root, outside th
 Its path is in <strong><code>$PDCA_DO_OUTPUT</code></strong> and in the prompt, and the retries of one Do share
 it. The builder writes <code>patch.diff</code>, the test (at the brief's path, relative to that
 directory) and <code>build-notes.md</code> there. Every builder family with a grounding flag is
-granted the directory (<code>--add-dir</code>): a codex builder on top of the bundle it already had.
+granted the directory (<code>--add-dir</code>): a gemini builder on top of the bundle it already had,
+a codex builder instead of it
+(<a href="#how-the-codex-builder-is-confined-issue-1031">How the codex builder is confined</a>).
 A claude builder (and any other <code>cwd_discovery</code> family) runs IN it, its cwd, granted the
 worktree (<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>).</p>
 <p><strong>Copy-in.</strong> When the builder exits 0, the driver copies exactly those names into the
@@ -867,12 +871,14 @@ close marker included, still refuses that Do, even when the attempt after it was
 The retry is not started if something cannot be put back or taken out then, if a file
 from the hold list above appeared (it stays, as the hold), if the bundle cannot be listed,
 if the lane check before it (&quot;No ref moves&quot; above) found the lane's <code>HEAD</code> or git files
-changed, or if a claude builder's seed no longer reads back as the driver wrote it
-(<a href="#where-the-claude-builder-runs-issue-1054">below</a>). Do then refuses with one line naming
-each such file, and the builder's error log is not marked as a failed leaf. A Ctrl-C that
-lands while an entry is being put back before a retry stops the Do there too: the retry is
-not started, and the Ctrl-C goes on once that line is out. A Do-owned file an attempt
-wrote straight into the bundle waits for the end of Do, where it is handled as below.</p>
+changed, if a claude builder's seed no longer reads back as the driver wrote it
+(<a href="#where-the-claude-builder-runs-issue-1054">below</a>), or if a codex builder's <code>TMPDIR</code>
+cannot be made afresh (<a href="#how-the-codex-builder-is-confined-issue-1031">below</a>). Do then
+refuses with one line naming each such file, and the builder's error log is not marked as
+a failed leaf. A Ctrl-C that lands while an entry is being put back before a retry stops
+the Do there too: the retry is not started, and the Ctrl-C goes on once that line is out.
+A Do-owned file an attempt wrote straight into the bundle waits for the end of Do, where
+it is handled as below.</p>
 <p><strong>What is named but not put back.</strong> The driver holds at most 1 MiB for one file and
 64 MiB in all, counted in a fixed order so that a bundle holds the same entries on every
 host: <code>brief.md</code>, then the other top-level files by name, then each directory by name with
@@ -912,9 +918,11 @@ the lane's git metadata and the driver's own lane git, and makes every builder w
 sandbox mechanism say so. It confines no builder itself. #1030 (split into #1052, #1053
 and #1054) moves the claude builder out of the instance root, into its output directory
 under a seeded sandbox
-(<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>). Until the
-other two land — #1031 (codex) and #1032 (gemini) — count a builder as confined only when
-its sandbox is on:</p>
+(<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>). #1031 stops
+granting the codex builder its bundle and reads its confinement from its argv
+(<a href="#how-the-codex-builder-is-confined-issue-1031">How the codex builder is confined</a>). Until
+the last part lands — #1032 (gemini) — count a builder as confined only when its sandbox
+is on:</p>
 <ul>
 <li>An unconfined builder can still write into the bundle. The checks above are the guard.</li>
 <li>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
@@ -1059,6 +1067,62 @@ hook of its own (<code>native_guard = true</code>) is lost with the instance roo
 root: such a builder gets the driver's <code>gh</code> PATH shim in its place, as a family with no
 hook does, and its line says so. A <code>generic</code> builder whose argv runs <code>claude</code> is told to
 set <code>family = &quot;claude&quot;</code>.</li>
+</ul>
+<h3 id="how-the-codex-builder-is-confined-issue-1031">How the codex builder is confined (issue #1031)</h3>
+<p>A codex builder runs in the tree it edits (its cwd), under codex's own sandbox. The driver
+grants it (<code>--add-dir</code>) only its output directory and what a commit writes of the tree's git
+dirs (a lane's own git dir and the shared object store). It no longer grants the bundle
+(#230 is reversed for codex). Under <code>workspace-write</code>, codex restricts writes, not reads,
+so the builder still reads its brief there.</p>
+<p>The temp roots are off. The driver adds <code>-c sandbox_workspace_write.exclude_slash_tmp=true</code>
+and <code>-c sandbox_workspace_write.exclude_tmpdir_env_var=true</code> (the profile's
+<code>temp_roots_off_argv</code>, overridable in <code>[families.codex]</code>). It sets <code>TMPDIR</code> to
+<code>&lt;output dir&gt;/tmp</code>, which it makes before launch. Before each retry it removes the one the
+attempt before had and makes a new one. The retry is not spawned unless the new one reads
+back as an empty directory, so a retry never runs on scratch the driver could not remove.
+Do then stops with one line naming the directory and why it could not be made afresh (what
+it still holds, or the error), as it does for the other checks before a retry. The driver
+removes <code>&lt;output dir&gt;/tmp</code> once the builder stops, however it stopped, before copy-in and
+before the output directory is dropped. What it cannot remove keeps the output directory
+for the report.</p>
+<p>Whether the builder ran confined is read from the argv it is spawned with, composed by the
+one function the spawn uses: its argv and role argv, the <code>model</code> / <code>effort</code> mapping, the
+driver's grants and temp-root flags, then the stream flags for a headless builder, or the
+family's seed separator for an interactive one, which runs with no stream. Any of these may
+come from a <code>[families.codex]</code> override. It reads as confined only when all of these hold:</p>
+<ul>
+<li>at least one sandbox-mode signal codex reads is there, and every sandbox-mode signal is
+<code>workspace-write</code> or <code>read-only</code>, in any order and channel. The signals are <code>-s</code> /
+<code>--sandbox</code> in every spelling (<code>-s v</code>, <code>-s=v</code>, <code>-sv</code>, <code>--sandbox v</code>, <code>--sandbox=v</code>) and
+<code>-c sandbox_mode=v</code> in every spelling of <code>-c</code> / <code>--config</code>;</li>
+<li>both temp-root keys are <code>true</code> as codex reads them, and never set otherwise;</li>
+<li>none of these is there: <code>--dangerously-bypass-approvals-and-sandbox</code> or its hidden
+alias <code>--yolo</code>, <code>--trust</code>, <code>--dangerously-bypass-hook-trust</code>, <code>-p</code> / <code>--profile</code>,
+<code>-c profile=…</code>, <code>-o</code> / <code>--output-last-message</code>, <code>--remote</code>, <code>--worktree</code>, or a <code>--</code>
+with anything after it;</li>
+<li>no other <code>-c</code> key under the sandbox or naming permissions is set
+(<code>default_permissions</code>, <code>sandbox_permissions</code>, <code>sandbox_workspace_write</code> whole or
+<code>.writable_roots</code>, …). <code>sandbox_workspace_write.network_access</code> is the one exception;</li>
+<li>no <code>--add-dir</code> / <code>-C</code> / <code>--cd</code> covers, or lies inside, the instance root, the bundle
+root, this bundle, or the <code>.pdca-do</code> output base anywhere but this Do's own output
+directory. A relative one is read against the cwd and against a <code>-C</code> / <code>--cd</code> given.</li>
+</ul>
+<p>A <code>-c</code> key counts as codex reads it: the text before its first <code>=</code>, with the blanks around
+it dropped, compared as written. codex-cli 0.172.0 ignores a quoted key
+(<code>-c '&quot;sandbox_mode&quot;=…'</code>), a key in another case (<code>SANDBOX_MODE</code>) and blanks around a <code>.</code>,
+so none of these is ever taken for confinement. The screen still reads each key with its
+quotes taken off, its case folded and those blanks dropped, so such a key counts against
+confinement: <code>-c '&quot;sandbox_mode&quot;=danger-full-access'</code> reads as unconfined, as
+<code>-c '&quot;sandbox_mode&quot;=workspace-write'</code> with no other mode does.</p>
+<p>If any of these fails, the Do prints its one <code>ran unconfined</code> line, naming codex and
+what it read.</p>
+<p>The table is the options of <code>codex exec --help</code> on codex-cli 0.172.0, plus the aliases a
+probe found. It is not every string a later codex might accept.</p>
+<p><strong>What it does not see.</strong></p>
+<ul>
+<li><code>writable_roots</code> in <code>~/.codex/config.toml</code> (or any sandbox setting there, or in a
+profile it selects) widens codex with no argv at all, and is not read.</li>
+<li>Feature toggles (<code>--enable</code> / <code>--disable</code>, <code>-c features.*</code>) are not screened.</li>
 </ul>
 <h3 id="what-do-produces">What Do produces</h3>
 <p>Three artifacts, which the builder writes into its output directory and the driver

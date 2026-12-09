@@ -595,6 +595,11 @@ A Check leaf the harness confines ignores its table, with a note on stderr
 <td><code>false</code></td>
 <td><code>true</code> means the CLI has its own STOP hook; otherwise a non-Claude builder gets the driver's <code>gh</code> PATH shim, the same rules as <code>builder_guard.py</code>. A Do builder of a non-Claude <code>cwd_discovery</code> family gets the shim with <code>true</code> too: it discovered that hook from the harness root, which it no longer runs from.</td>
 </tr>
+<tr>
+<td><code>temp_roots_off_argv</code></td>
+<td><code>[]</code></td>
+<td>Flags that take <code>/tmp</code> and <code>$TMPDIR</code> out of the CLI's own write sandbox. Codex ships the two <code>sandbox_workspace_write.exclude_*=true</code> overrides; a codex Do builder is launched with them and with <code>TMPDIR</code> inside its output directory, and its argv, these included, is read for its confinement (<a href="/guide/04-do.html#how-the-codex-builder-is-confined-issue-1031">04</a>): an override must spell each key as codex reads it (unquoted, in its case), or that temp root stays writable and the Do says it ran unconfined. Must be a list of strings: any other value (a bare string would split into its characters) stops whatever reads the family's profile with a <code>ValueError</code> naming the key.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="doctor-and-doctorchecks"><code>[doctor]</code> and <code>[[doctor.checks]]</code></h2>

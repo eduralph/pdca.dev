@@ -920,9 +920,12 @@ and #1054) moves the claude builder out of the instance root, into its output di
 under a seeded sandbox
 (<a href="#where-the-claude-builder-runs-issue-1054">Where the claude builder runs</a>). #1031 stops
 granting the codex builder its bundle and reads its confinement from its argv
-(<a href="#how-the-codex-builder-is-confined-issue-1031">How the codex builder is confined</a>). Until
-the last part lands — #1032 (gemini) — count a builder as confined only when its sandbox
-is on:</p>
+(<a href="#how-the-codex-builder-is-confined-issue-1031">How the codex builder is confined</a>). The
+last part, #1032 (gemini), is split in two. #1098 reads the gemini builder's sandbox switch
+from its argv and holds it on in its environment
+(<a href="#where-the-gemini-builder-runs-issue-1098">Where the gemini builder runs</a>), and #1099
+reads what an operator's <code>--include-directories</code> widens. Until that has landed, count a
+builder as confined only when its sandbox is on:</p>
 <ul>
 <li>An unconfined builder can still write into the bundle. The checks above are the guard.</li>
 <li>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
@@ -1123,6 +1126,100 @@ probe found. It is not every string a later codex might accept.</p>
 <li><code>writable_roots</code> in <code>~/.codex/config.toml</code> (or any sandbox setting there, or in a
 profile it selects) widens codex with no argv at all, and is not read.</li>
 <li>Feature toggles (<code>--enable</code> / <code>--disable</code>, <code>-c features.*</code>) are not screened.</li>
+</ul>
+<h3 id="where-the-gemini-builder-runs-issue-1098">Where the gemini builder runs (issue #1098)</h3>
+<p>A gemini builder (gemini-cli) runs in the tree it edits (its cwd), under gemini-cli's own
+sandbox. As before (#230), the driver grants it (<code>--include-directories</code>) its bundle, where
+its brief is, and its output directory.</p>
+<p><strong>Its argv.</strong> Whether it starts its sandbox is read from the argv it is spawned with,
+composed by the one function the spawn uses, <code>[families.gemini]</code> overrides included. The argv
+is read only when it starts as <code>gemini</code>, in any directory. Anything in front of gemini-cli, a
+launcher (<code>npx</code>, <code>node …/gemini.js</code>) or a wrapper (<code>timeout -s KILL</code>, <code>env</code>), hands it what
+the driver cannot read, so such an argv counts as unconfined.</p>
+<p>The words after <code>gemini</code> are read as gemini-cli v0.73.0 reads them. Its parser (yargs) reads
+them twice, and the driver reads them both ways. It knows every option gemini-cli declares
+and which word each one takes as its value, so an option's value is never read as an option
+or a subcommand:</p>
+<ul>
+<li><strong>The first parse picks a subcommand.</strong> It knows only <code>--help</code>, <code>--version</code>, <code>-d</code> /
+<code>--debug</code> and <code>--isCommand</code>. Any other option takes the word after it as its value, unless
+that word looks like an option. A first positional word that names a subcommand (<code>mcp</code>,
+<code>extensions</code>, <code>skills</code>, <code>hooks</code>, <code>gemma</code>, <code>models</code>, or an alias) runs it, and a subcommand
+starts no sandbox. So <code>gemini models -s</code>, <code>gemini -d models</code> and <code>gemini -s -- mcp</code> run one,
+while <code>gemini -s models</code> and <code>gemini -s --prompt models</code> run none. A last positional <code>help</code>
+it takes for <code>--help</code>: unless it also names a command (a subcommand, or <code>$0</code>, the default
+one's name), it then runs none, and gemini-cli goes on with the first parse's own reading,
+in which <code>-s</code> is not its sandbox switch.</li>
+<li><strong>The second parse knows every option.</strong> What it gives the boolean <code>-s</code> / <code>--sandbox</code> is what
+gemini-cli reads, and the last word that sets it decides:
+<ul>
+<li><strong>On:</strong> <code>-s</code>, <code>--sandbox</code> or <code>--s</code>, alone or followed by <code>true</code>; <code>--sandbox=true</code>;
+<code>-s=true</code>; <code>-s</code> in a run of one-letter options (<code>-ys</code>).</li>
+<li><strong>Off:</strong> <code>--no-sandbox</code>, <code>--no-s</code>, <code>--sandbox=</code> with any other value (<code>--sandbox=0</code>),
+<code>-s=false</code>, or an on-word followed by <code>false</code>. So <code>--no-sandbox -s</code> is on and
+<code>-s --no-sandbox</code> is off. Words after a <code>--</code> are no options, but a one-letter option that
+takes a value can take the <code>--</code> itself: <code>gemini -s -r -- --no-sandbox</code> is off.</li>
+</ul>
+</li>
+<li><strong>A command of its own:</strong> <code>--isCommand</code>, <code>--list-models</code>, <code>--help</code> or <code>--version</code> makes
+gemini-cli start no sandbox. So does a last positional <code>help</code> in the second parse after a
+subcommand's name (<code>gemini -s mcp -y help</code>): yargs takes <code>help</code> for <code>--help</code> and shows its
+help, which leaves <code>mcp</code> where gemini-cli takes it for a subcommand. No <code>mcp</code> runs, but
+the agent does, without the sandbox.</li>
+<li><strong>Not read:</strong> an option gemini-cli does not declare, one spelled in a way the driver does
+not read (<code>---sandbox=false</code>, <code>--sandbox-=false</code>, <code>-s5</code>, <code>--sandbox.x</code>), an option given no
+value where it needs one, and a <code>help</code> that ends the first parse's positional words
+(<code>gemini -s true help</code>). Such a word counts against confinement wherever it stands.
+gemini-cli reads some of them as switching its sandbox off.</li>
+</ul>
+<p>With no word that switches the sandbox on, with an off that wins, with a command of its own,
+or with a word it does not read, the Do prints its one <code>ran unconfined</code> line, naming gemini
+and what it read. It warns; it does not block the launch.</p>
+<p><strong>Its environment.</strong> gemini-cli reads two variables over its argv:</p>
+<ul>
+<li>a non-empty <code>SANDBOX</code> makes it start no sandbox at all, whatever its argv says (it takes it
+to mean it already runs in one);</li>
+<li><code>GEMINI_SANDBOX</code>, lower-cased and trimmed, picks the sandbox: <code>0</code>, <code>false</code> or empty switch
+it off; <code>1</code>, <code>true</code> or a backend (<code>docker</code>, <code>podman</code>, <code>sandbox-exec</code>, <code>runsc</code>, <code>lxc</code>,
+<code>windows-native</code>) switch it on. Under <code>-s</code>, gemini-cli v0.73.0 sets it to <code>true</code> itself
+before it reads it; an older one does not.</li>
+</ul>
+<p>It also loads one <code>.env</code>, from its cwd, an ancestor or <code>$HOME</code>. That file sets a key only when
+the environment does not already have it. The test is for presence, not truth (<code>if (!Object.hasOwn(process.env, key))</code>, <code>packages/cli/src/config/settings.ts:789</code>). So a key that
+is present, even empty, is never set from a <code>.env</code>, while a dropped one would be.</p>
+<p>So when the argv switches the sandbox on, the driver launches the builder with <code>SANDBOX</code>
+present and empty, and with <code>GEMINI_SANDBOX</code> present and switching it on: the inherited value
+when it already does (<code>docker</code> is kept), else <code>true</code>. Neither the inherited environment nor a
+<code>.env</code> can then set either variable. The driver reads no <code>.env</code>. When the argv does not
+switch the sandbox on, the driver changes neither variable. An operator's <code>--no-sandbox</code> may
+be there because the host has no container runtime, and it stands.</p>
+<p>A sandbox gemini-cli starts re-launches it with a <code>SANDBOX</code> of its own (<code>sandbox-exec</code>, or
+the container's name), so the empty one never reaches that child.</p>
+<p>Where a variable's name is read in any case, <code>sandbox</code> and <code>gemini_sandbox</code> are the same
+variables as <code>SANDBOX</code> and <code>GEMINI_SANDBOX</code>, and are held the same way. That is Windows, which
+the driver knows by a <code>PATHEXT</code> in the environment, so a Cygwin or MSYS2 Python counts too.
+On Linux and macOS they are other variables, which gemini-cli does not read, and are left
+alone.</p>
+<p><strong>What it does not cover.</strong></p>
+<ul>
+<li>The rules above are gemini-cli v0.73.0's: the <code>.env</code> presence test (<code>settings.ts:789</code>) and
+setting <code>GEMINI_SANDBOX=true</code> itself under <code>-s</code>
+(<code>packages/cli/src/config/config.ts:680-682</code>). Another version may read either otherwise.
+Under v0.73.0, a kept <code>GEMINI_SANDBOX=docker</code> holds only at the spawn: <code>-s</code> then sets it to
+<code>true</code>, and gemini-cli picks its backend itself.</li>
+<li>Other variables shape the sandbox and are not held. An empty <code>GEMINI_SANDBOX_IMAGE</code> starts
+no container sandbox, and <code>SANDBOX_FLAGS</code>, <code>SANDBOX_MOUNTS</code> and <code>SEATBELT_PROFILE</code> change
+what one reaches. A <code>.env</code> can set any of them.</li>
+<li>A sandbox switched on with no word in the argv, by <code>GEMINI_SANDBOX</code> or gemini-cli's own
+settings (<code>tools.sandbox</code>), is not read. The line prints.</li>
+<li>The lane is cleaned without <code>-x</code>, so an ignored file, a <code>.env</code> among them, stays in it from
+one Do to the next. Holding both variables present is what keeps such a <code>.env</code> from
+switching the sandbox off.</li>
+<li>Whether a native Windows launch keeps a <code>SANDBOX</code> with an empty value is not verified:
+there is no native Windows run, as for the publisher's Windows lookups. Neither is a
+Windows <code>gemini.cmd</code>, which is not read as <code>gemini</code>, so its Do prints the line.</li>
+<li>The bundle grant stays, gemini gets no <code>TMPDIR</code> of its own, and what an operator's
+<code>--include-directories</code> widens is not read (#1099).</li>
 </ul>
 <h3 id="what-do-produces">What Do produces</h3>
 <p>Three artifacts, which the builder writes into its output directory and the driver

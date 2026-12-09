@@ -1200,6 +1200,40 @@ variables as <code>SANDBOX</code> and <code>GEMINI_SANDBOX</code>, and are held 
 the driver knows by a <code>PATHEXT</code> in the environment, so a Cygwin or MSYS2 Python counts too.
 On Linux and macOS they are other variables, which gemini-cli does not read, and are left
 alone.</p>
+<p><strong>What its argv grants (issue #1099).</strong> The driver grants the builder its bundle and its
+output directory with <code>--include-directories</code>. Any other directory the argv grants widens
+gemini-cli's sandbox, and the Do prints its <code>ran unconfined</code> line naming it. The sandbox is
+still held on; the line says it no longer keeps the builder to this Do. The argv read is the
+one it is spawned with, <code>[families.gemini]</code> overrides included, and each value is read as
+gemini-cli v0.73.0 reads it:</p>
+<ul>
+<li>by any spelling: <code>--include-directories &lt;v&gt;</code>, <code>--include-directories=&lt;v&gt;</code> (one pair of
+quotes around the value goes) and <code>--includeDirectories</code>, given once or many times;</li>
+<li>split at <code>,</code>, each element trimmed, and an empty one dropped (<code>a,,b</code> is <code>a</code> and <code>b</code>);</li>
+<li><code>~</code>, a <code>~/</code> prefix and a <code>%userprofile%</code> prefix (in any case) expanded to gemini-cli's home
+directory: <code>GEMINI_CLI_HOME</code> when the builder's environment sets one, else <code>$HOME</code>;</li>
+<li>a relative value resolved against the builder's cwd, the lane, and each value taken at its
+real path, as gemini-cli's workspace takes it.</li>
+</ul>
+<p>A value is this Do's only when it is the bundle or the output directory, or lies inside one.
+Anything else prints the line: the instance root or an ancestor of it (<code>/</code>, <code>~</code>), another
+bundle, the Do output base or another Do's output directory in it, another lane's worktree,
+the operator's checkout, <code>/etc</code>. So does a value the driver cannot place:</p>
+<ul>
+<li>an option with no value, a value that is no string (<code>--no-include-directories</code>), or one
+that starts with <code>-</code>;</li>
+<li>a relative value under <code>--worktree</code>, which moves gemini-cli's cwd;</li>
+<li>a path that holds a <code>%</code>, which gemini-cli URI-decodes before it takes the real path;</li>
+<li>any value on a Windows-like host (Windows, or a Cygwin or MSYS2 Python, known by a
+<code>PATHEXT</code> as above). gemini-cli resolves it there by Windows rules (a <code>~\</code> prefix, drives,
+a rooted path with no drive), and the driver does not resolve those.</li>
+</ul>
+<p>The driver's own two grants are never read, so a launch that grants nothing else prints no
+line. They are known by where they stand, right after the words the builder's config gives
+(its argv, and its <code>model</code> and <code>effort</code> mapping), not by the directory they name. So an
+operator's value is read even when it names the bundle as the driver's grant does. After an
+operator's <code>--</code>, gemini-cli takes the driver's grants for positional words and grants
+neither, and what the operator's values grant is all it gets.</p>
 <p><strong>What it does not cover.</strong></p>
 <ul>
 <li>The rules above are gemini-cli v0.73.0's: the <code>.env</code> presence test (<code>settings.ts:789</code>) and
@@ -1218,8 +1252,25 @@ switching the sandbox off.</li>
 <li>Whether a native Windows launch keeps a <code>SANDBOX</code> with an empty value is not verified:
 there is no native Windows run, as for the publisher's Windows lookups. Neither is a
 Windows <code>gemini.cmd</code>, which is not read as <code>gemini</code>, so its Do prints the line.</li>
-<li>The bundle grant stays, gemini gets no <code>TMPDIR</code> of its own, and what an operator's
-<code>--include-directories</code> widens is not read (#1099).</li>
+<li>The bundle grant stays (#230): the bundle is in gemini-cli's workspace. The temp roots are
+not taken out of gemini-cli's sandbox, and gemini gets no <code>TMPDIR</code> of its own.</li>
+<li>A directory granted other than by the argv is not read, and no line prints for it:
+<ul>
+<li><code>context.includeDirectories</code> in a settings file: the system's, the user's, or a
+workspace <code>.gemini/settings.json</code> (a planted one in the lane included) where gemini-cli
+trusts the workspace. gemini-cli adds these to the argv's directories
+(<code>packages/cli/src/config/config.ts:717-720</code>);</li>
+<li>the folders in <code>GEMINI_CLI_IDE_WORKSPACE_PATH</code>, which an IDE companion sets and which
+gemini-cli adds too (<code>config.ts:725-741</code>).</li>
+</ul>
+</li>
+<li>A <code>.env</code> that gemini-cli loads in a trusted workspace can set <code>GEMINI_CLI_HOME</code>, which
+moves what <code>~</code> and <code>%userprofile%</code> mean. The driver reads them against the environment the
+builder starts with.</li>
+<li>gemini-cli splits the driver's own grants at a <code>,</code> too, and URI-decodes a <code>%</code> in them
+before it takes their real paths (<code>packages/core/src/utils/paths.ts:502-518</code>). Where the
+bundle's or the output directory's path holds either, the builder may not be granted that
+directory, and may be granted its pieces or the decoded path. No line prints for that.</li>
 </ul>
 <h3 id="what-do-produces">What Do produces</h3>
 <p>Three artifacts, which the builder writes into its output directory and the driver

@@ -550,8 +550,12 @@ lands on your checklist.</p>
 <p>The three mechanisms — gates, reviewer, assembly — run in that order, next.</p>
 <h3 id="gates--the-deterministic-oracles">Gates — the deterministic oracles</h3>
 <p>Gates are deterministic Check commands with a pass/fail result, each tagged
-<strong>gating</strong> (blocks a sign-off) or <strong>advisory</strong> (informs only). <code>Overall (gating)</code> is the AND of every gating row; any advisory row can fail without
-touching it. That split is the whole point: it's why a pre-existing
+<strong>gating</strong> (blocks a sign-off) or <strong>advisory</strong> (informs only). <code>Overall (gating)</code> is rolled up from the gating rows alone: <code>fail</code> if any of them
+failed, else <code>unverifiable</code> if any of them reached no verdict, else <code>pass</code> (a
+<code>deferred</code> row doesn't count). So a gating row that couldn't run is never read
+as green, not by <code>pdca gates</code>' exit code (77) and not by the flow's re-gate
+between waves, which stops on it. Any advisory row can fail without
+touching <code>Overall (gating)</code>. That split is the whole point: it's why a pre-existing
 environmental failure never blocks a correct fix, and why a real regression
 still can't slip through as an advisory footnote — a <strong>gating</strong> row that
 hard-FAILS also lands in §6 (issue #166), covered under the C6 guard below.</p>

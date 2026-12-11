@@ -68,7 +68,8 @@ one-line error and <strong>exit 2</strong>, never a traceback.</li>
 <li><strong>Exit codes</strong> are a contract: <strong>0</strong> did what it says; <strong>1</strong> a bundle or a
 check did not pass, or the command refused to act; <strong>2</strong> bad input (config, an
 unknown id, an unschedulable graph). <code>pdca flow</code> adds <strong>3</strong>, a run that held a
-bundle — see below.</li>
+bundle, and <code>pdca gates</code> adds <strong>77</strong>, a gating row that reached no verdict —
+see below.</li>
 <li><strong><code>&lt;id&gt;</code></strong> is a tracker issue id as it appears in <code>results/issue_&lt;id&gt;/</code>.
 Several commands take none and then act on every bundle that fits.</li>
 </ul>
@@ -397,8 +398,11 @@ inside the Plan session. Covered in: <a href="/guide/07-crosscutting.html#the-sp
 is run and printed, nothing recorded. <code>--working-tree</code> runs the repo-scoped
 rows only — the CI merge re-gate. <code>--promotions</code> lists the advisory rows that
 have passed in their <code>promote_after</code> most recent frozen cycles and so have
-earned promotion to gating (you flip <code>gating = true</code> yourself). Exit 1 when the
-gating overall is <code>fail</code>, else 0. Covered in: <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">01</a>,
+earned promotion to gating (you flip <code>gating = true</code> yourself). The exit code
+is the gating overall's: 0 on <code>pass</code>, 1 on <code>fail</code>, and 77 on <code>unverifiable</code>,
+when no gating row failed but one could not reach a verdict (a timeout, a
+missing tool, a declared <code>PDCA-UNVERIFIABLE</code>). That is not a green exit, so a
+CI step running <code>--working-tree</code> goes red on it too. Covered in: <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">01</a>,
 <a href="/guide/05-check.html#the-gates-run-automatically">05</a>.</p>
 <h3 id="pdca-registry-check--a-manifest-line-must-point-at-a-touched-path"><code>pdca registry-check</code> — a manifest line must point at a touched path</h3>
 <pre><code>usage: pdca registry-check [-h] [issue_id]
@@ -425,7 +429,10 @@ when no bundle resolves. Covered in: <a href="/guide/05-check.html#the-gates-run
 dated stamp <code>revalidation-&lt;date&gt;.json</code> recording each row's old → new result.
 It never touches <code>check-gates.json</code>, <code>check-gates.md</code> or §9: the original
 decision stands, and a changed result in either direction is a signal, not a
-verdict.</p>
+verdict. A gating row that was <code>pass</code> and is now <code>fail</code> is a <code>regression</code>; one
+that was already gating when it passed and is now <code>unverifiable</code> is
+<code>lost_verification</code>, with its own verdict line: the gate can no longer verify
+what the frozen record says passed.</p>
 <h3 id="pdca-drift--which-published-patches-no-longer-apply"><code>pdca drift</code> — which published patches no longer apply</h3>
 <pre><code>usage: pdca drift [-h] [--no-fetch]
 </code></pre>

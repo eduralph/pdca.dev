@@ -53,11 +53,17 @@
 <h2 id="41-the-shape-in-one-paragraph">4.1 The shape in one paragraph</h2>
 <p>A deterministic driver advances file-based bundles through four beats. Models fill artifacts
 at six leaves inside those beats — planner, builder, reviewer, sign-off assistant, publisher,
-Act — plus optional advisory, sizer and splitter leaves. The driver owns every transition,
-every gate and the accept guard; leaves only produce files. Batches of bundles run in waves
-(ordered by declared <code>Depends on</code> / <code>Conflicts with</code> edges) across parallel lanes, each in its
-own git worktree, and accepted bundles are published as draft PRs, optionally stacked on a
-shared integration line.</p>
+Act — plus the optional sizer, splitter and two pools of advisory reviewers
+(<a href="/design/architecture/08-crosscutting-concepts.html#82-beats-and-leaves">§8.2</a>). The driver owns every transition,
+every gate and the accept guard; leaves only produce files. Each bundle file has one owning
+beat, and since 0.60 the driver checks that around the builder and the sizer: what another
+beat owns must be unchanged after they ran. Files carry no provenance of their own yet, so a
+gate script or a later leaf can still write a file the driver reads as evidence (#854). Batches of
+bundles run in waves (ordered by declared <code>Depends on</code> / <code>Conflicts with</code> edges) across
+parallel lanes, each in its own git worktree. Accepted bundles are published as draft PRs,
+and <code>[driver].wave_mode</code> says how one wave's work reaches the next: stacked on a base built
+from only the bundles a PR declares (<code>stack</code>, the default), merged wave by wave (<code>merge</code>), or
+not at all (<code>none</code>).</p>
 <h2 id="42-key-strategies">4.2 Key strategies</h2>
 <table>
 <thead>
@@ -99,8 +105,23 @@ shared integration line.</p>
 <td>ADR-0005</td>
 </tr>
 <tr>
+<td>The builder is code under review</td>
+<td>It writes to a staging directory; the driver copies in Do's files, refuses planted Check or sign-off files and puts back every bundle input a build changed</td>
+<td>#977 (#976, #920, #918, #1029, #1052)</td>
+</tr>
+<tr>
+<td>Leaves are kept from host credentials</td>
+<td>Seeded leaf policies deny sandboxed commands the named credential locations; the publisher loses the known forge and git logins and works on a copy of the target with no remote; only the driver pushes</td>
+<td>#935, #936, #931, #932</td>
+</tr>
+<tr>
+<td>A PR carries only what it declares</td>
+<td>In stack mode a dependent is built on a base made from its declared prerequisites, not on everything the run accepted</td>
+<td>#723, #727</td>
+</tr>
+<tr>
 <td>Fail closed</td>
-<td>A reconstructed worktree before every gate read; a self-reported external dependency counts only if a <code>doctor</code> probe confirms it</td>
+<td>A reconstructed worktree before every gate read; a self-reported external dependency counts only if a <code>doctor</code> probe confirms it; an unverifiable required gate is never a pass (#1060); a run that held a bundle exits 3, or 1 if another failed, never 0 (#693)</td>
 <td>—</td>
 </tr>
 </tbody>
@@ -109,7 +130,9 @@ shared integration line.</p>
 <p>The target is the six-layer architecture of
 <a href="/design/proposals/accepted/0002-target-architecture.html">proposal 0002</a>: records, a pure machine,
 effects, roles, policies and orchestration, with typed outcomes. It is reached by a strangler
-migration (ADR-0016); <a href="/design/architecture/09-build-order-and-roadmap.html">§9</a> holds the order.</p>
+migration (ADR-0016); <a href="/design/architecture/09-build-order-and-roadmap.html">§9</a> holds the order. None of its six
+steps has opened yet: 0.60 fixed behaviour inside today's module shapes, which is why
+<code>leaves.py</code>, <code>flow.py</code> and <code>integrate.py</code> grew (<a href="/design/architecture/05-building-block-view.html">§5</a>).</p>
 
     </article>
   </main>

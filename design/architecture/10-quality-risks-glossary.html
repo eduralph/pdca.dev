@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>10–13. Quality, risks, glossary, and testing strategy — PDCA Harness</title>
-<meta name="description" content="about 2,460 offline tests run in under five minutes">
+<meta name="description" content="about 3,900 offline tests cover it">
 <meta property="og:title" content="10–13. Quality, risks, glossary, and testing strategy — PDCA Harness">
-<meta property="og:description" content="about 2,460 offline tests run in under five minutes">
+<meta property="og:description" content="about 3,900 offline tests cover it">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -49,9 +49,10 @@
 <h1 id="1013-quality-risks-glossary-and-testing-strategy">10–13. Quality, risks, glossary, and testing strategy</h1>
 <blockquote>
 <p>Living document. Combines arc42 sections 10 (quality scenarios), 11 (risks and technical
-debt) and 12 (glossary), plus the testing strategy (section 13). Figures are from
-<a href="/design/proposals/accepted/0001-approach-review-2026-10.html">proposal 0001</a> (2026-10-15). Open
-questions are marked <strong>[OPEN]</strong> inline.</p>
+debt) and 12 (glossary), plus the testing strategy (section 13). Figures marked &quot;review&quot; are
+from <a href="/design/proposals/accepted/0001-approach-review-2026-10.html">proposal 0001</a> (2026-10-15);
+the others are from <code>main</code> @ <code>ff0cedb</code> (2026-12-11). Open questions are marked <strong>[OPEN]</strong>
+inline.</p>
 </blockquote>
 <h2 id="10-quality-scenarios">10. Quality scenarios</h2>
 <table>
@@ -68,7 +69,7 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 <td>Q1</td>
 <td>Integrity of the accept</td>
 <td>A leaf writes <code>- Outcome: accepted</code> into §9</td>
-<td>Refused; the bundle stays AWAITING_SIGNOFF. <strong>[OPEN]</strong> not enforced for the sign-off session yet (#710).</td>
+<td>Refused; the bundle stays AWAITING_SIGNOFF. A builder's or a sizer's write into the bundle is caught since 0.60, with the limits Q8 gives. <strong>[OPEN]</strong> not enforced for the sign-off session yet (#710).</td>
 </tr>
 <tr>
 <td>Q2</td>
@@ -103,8 +104,38 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 <tr>
 <td>Q7</td>
 <td>Fail closed</td>
-<td>A leaf exits 0 without its artifact</td>
-<td>The run fails for that bundle and exits non-zero. <strong>[OPEN]</strong> #714, #693.</td>
+<td>A run finishes every bundle but held one off its line, one accepted fix reached no PR, or a bundle was held before it was built</td>
+<td>Exit 3, with one line per held bundle naming the cause and the way out (#693, #926). <strong>[OPEN]</strong> a leaf that exits 0 without its artifact is not a typed failure yet (#714).</td>
+</tr>
+<tr>
+<td>Q8</td>
+<td>Integrity of the accept</td>
+<td>A builder writes <code>check-gates.json</code> and an accepted <code>SUMMARY.md</code></td>
+<td>In its output directory they are ignored: only Do's files are copied in, and the Do goes on. In the bundle itself the build is refused (#976), and the files are not cleaned up: they stay as a hold on every later Do until a human moves them out, and until then the state the bundle reads (it can be COMPLETE) is not to be trusted.</td>
+</tr>
+<tr>
+<td>Q9</td>
+<td>Integrity of the accept</td>
+<td>A build rewrites <code>brief.md</code> or clears a finding in the bundle</td>
+<td>The Do is refused and every bundle input is put back as it was (#920).</td>
+</tr>
+<tr>
+<td>Q10</td>
+<td>Fail closed</td>
+<td>A required gate times out or declares it cannot run its check</td>
+<td><code>overall</code> is <code>unverifiable</code>, never <code>pass</code>, unless another gating row failed (#1060). A gate whose command cannot start is a <code>fail</code>.</td>
+</tr>
+<tr>
+<td>Q11</td>
+<td>Independent review</td>
+<td>The reviewer re-runs the contribution's code on the operator's machine</td>
+<td>A sandboxed command of a claude Check leaf cannot read the forge, SSH, cloud or registry logins the seeded policy names (#935, #936). <strong>[OPEN]</strong> codex and gemini Check leaves (#981, #982).</td>
+</tr>
+<tr>
+<td>Q12</td>
+<td>Integrity of the accept</td>
+<td>The maintainer merges one PR of a stacked batch</td>
+<td>For a bundle on a base of its own, only that PR's own work and the work it declares lands on the base (#727). A PR at a seam carries the run's whole line and is merged after the PRs under it.</td>
 </tr>
 </tbody>
 </table>
@@ -122,56 +153,80 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 <tr>
 <td>R1</td>
 <td>Accept-path holes on the interactive path</td>
-<td>Sign-off session can edit §9; vendor rule unchecked; builder not confined</td>
-<td>#710</td>
+<td>Sign-off session can edit §9; vendor rule unchecked. The third hole of the review, an unconfined claude builder, closed in 0.60 (#1054)</td>
+<td>#710 (0.61)</td>
 </tr>
 <tr>
 <td>R2</td>
 <td>Check produces ritual</td>
-<td><code>Confidence: medium</code> hardcoded (<code>assemble.py:622</code>); ~30% of 1,263 §6 rows can never be cleared by a leaf</td>
+<td><code>Confidence: medium</code> hardcoded (<code>assemble.py:622</code>); ~30% of 1,263 §6 rows can never be cleared by a leaf (review)</td>
 <td>#717, step 1 (#712)</td>
 </tr>
 <tr>
 <td>R3</td>
 <td>No cost or time bound on leaves</td>
-<td><code>_invoke</code> passes no timeout (<code>leaves.py:680</code>); no token record anywhere</td>
+<td><code>_invoke</code> passes no timeout (<code>leaves.py:899</code>); a memory bound exists (#420) but no token record anywhere</td>
 <td>step 2 (#711)</td>
 </tr>
 <tr>
 <td>R4</td>
 <td>Scope and weight</td>
-<td>28,046 driver lines; <code>leaves.py</code> 4,706; cyclic imports; two drivers</td>
-<td>steps 2–4</td>
+<td>43,718 driver lines, up from 28,046 at the review; <code>leaves.py</code> 11,470; <code>integrate.py</code> 3,408; cyclic imports; two drivers</td>
+<td>steps 2–4, #1059</td>
 </tr>
 <tr>
 <td>R5</td>
 <td>State lives in model-authored Markdown</td>
 <td>Every accept-path reader parses prose; #527/#606/#634/#642 recur</td>
-<td>step 1 (#712)</td>
+<td>step 1 (#712), #607</td>
 </tr>
 <tr>
 <td>R6</td>
 <td>Size is the dominant cost and its controls are soft</td>
-<td>Patches over 250 KB take a median of 8.5 rounds; a split child outgrew its parent</td>
+<td>Patches over 250 KB take a median of 8.5 rounds; a split child outgrew its parent (review)</td>
 <td>step 5 (#714)</td>
 </tr>
 <tr>
 <td>R7</td>
 <td>Contain-and-degrade hides failures</td>
-<td><code>flow._isolate</code> swallows every exception; nine bundles recorded &quot;0 findings&quot; from a leaf that never started</td>
+<td><code>flow._isolate</code> (<code>flow.py:54</code>) still swallows an exception into a log line; holds are named and exit 3 since 0.60, but outcomes are not typed</td>
 <td>step 5 (#714)</td>
 </tr>
 <tr>
 <td>R8</td>
 <td>Narrow calibration base</td>
-<td>Sizing weights from 86 bundles of one Rust project</td>
+<td>Sizing weights from 86 bundles of one Rust project (review)</td>
 <td>autobook and nl-shell data</td>
 </tr>
 <tr>
 <td>R9</td>
 <td>Instance patches drift from upstream</td>
-<td>wyrd carries ~2,300 lines of local <code>src/</code> patches</td>
-<td>step 5 <code>pdca_ext/</code> (#714)</td>
+<td>wyrd carries ~2,300 lines of local <code>src/</code> patches (review)</td>
+<td>0.61.1 upstreams the proven ones; step 5 <code>pdca_ext/</code> (#714)</td>
+</tr>
+<tr>
+<td>R10</td>
+<td>Confinement differs per vendor</td>
+<td>The harness confines a claude builder and a claude Check leaf itself; codex and gemini rest on the vendor's sandbox; interactive leaves have none</td>
+<td>#981, #982 (0.61), #551 (0.70)</td>
+</tr>
+<tr>
+<td>R11</td>
+<td>Evidence has no provenance</td>
+<td>File ownership is enforced around Do and the sizer; a gate script or a later leaf can still write a file the driver reads as evidence</td>
+<td>#854 (0.61)</td>
+</tr>
+<tr>
+<td>R12</td>
+<td>A moving <code>main</code></td>
+<td>A base is a fresh fetch, so a mid-run commit enters a dependent's base and holds depend on timing</td>
+<td>proposal 0007, ADR-0023 (proposed), #765 (0.62)</td>
+</tr>
+<tr>
+<td>R13</td>
+<td>Stack mode is large and stated in prose</td>
+<td>Its rules fill most of <code>docs/07</code> &quot;Waves in execution&quot;; each 0.60 fix added a case</td>
+<td>step 6 (#715)</td>
 </tr>
 </tbody>
 </table>
@@ -186,7 +241,11 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 <tbody>
 <tr>
 <td>Beat</td>
-<td>One of Plan, Do, Check, Act.</td>
+<td>One of Plan, Do, Check, Act. There are exactly four.</td>
+</tr>
+<tr>
+<td>Step</td>
+<td>A stage within a beat. Check has four: gates, review, sign-off, publish.</td>
 </tr>
 <tr>
 <td>Bundle</td>
@@ -194,11 +253,31 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 </tr>
 <tr>
 <td>Leaf</td>
-<td>A point where a model runs inside a beat (planner, builder, reviewer, sign-off, publisher, Act, advisory, sizer, splitter).</td>
+<td>A point where a model runs inside a beat. Six are standard (planner, builder, reviewer, sign-off, publisher, act; act runs at its cadence, not once per cycle); the sizer, the splitter and the two advisory pools are optional.</td>
 </tr>
 <tr>
 <td>Brief</td>
 <td><code>brief.md</code>, the spec every later step is measured against.</td>
+</tr>
+<tr>
+<td>Evidence owner</td>
+<td>The one beat allowed to write a given bundle file (<code>state.EVIDENCE_OWNERS</code>).</td>
+</tr>
+<tr>
+<td>Output directory</td>
+<td>Where one Do's builder writes, in <code>&lt;instance&gt;.pdca-do/</code>, outside the bundle and the worktree (<code>$PDCA_DO_OUTPUT</code>).</td>
+</tr>
+<tr>
+<td>Copy-in</td>
+<td>The driver copying Do's files from the output directory into the bundle.</td>
+</tr>
+<tr>
+<td>Put-back</td>
+<td>The driver restoring a bundle input a build changed or removed.</td>
+</tr>
+<tr>
+<td>Seeded policy</td>
+<td>The sandbox settings the driver writes for a leaf and reads back before it starts.</td>
 </tr>
 <tr>
 <td>§6 NEEDS-HUMAN</td>
@@ -225,20 +304,44 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 <td>A set of bundles with no declared edges between them, run together.</td>
 </tr>
 <tr>
+<td>Wave mode</td>
+<td>How one wave's accepted work reaches the next: <code>stack</code>, <code>merge</code> or <code>none</code>.</td>
+</tr>
+<tr>
 <td>Lane</td>
-<td>A parallel worker running one bundle at a time.</td>
+<td>A parallel worker running one bundle at a time, in its own worktree.</td>
 </tr>
 <tr>
 <td>Integration line</td>
 <td><code>pdca-integration/&lt;base&gt;-r&lt;key&gt;</code>, the branch stack mode folds accepted waves onto.</td>
 </tr>
 <tr>
+<td>Fold</td>
+<td>Merging a wave's published branches onto the integration line.</td>
+</tr>
+<tr>
+<td>Per-bundle base</td>
+<td><code>&lt;line&gt;-b&lt;id&gt;</code>: the target base plus only the branches a bundle declares; what a stack-mode dependent is built on.</td>
+</tr>
+<tr>
+<td>Seam</td>
+<td>An edge that keeps a bundle on the line instead of a base of its own: a carried prerequisite, an <code>Onto branch</code> member, a legacy <code>Stacks on</code>.</td>
+</tr>
+<tr>
 <td>Carry</td>
 <td>Putting an earlier run's finished prerequisite onto the line before wave 0.</td>
 </tr>
 <tr>
+<td>Hold</td>
+<td>Leaving one bundle, and what depends on it, out of the run's further work while the rest goes on. A bundle can be held after accept or before it is built. A run that held one exits 3, or 1 if another bundle failed.</td>
+</tr>
+<tr>
 <td>Instance</td>
 <td>A project rendered from the template.</td>
+</tr>
+<tr>
+<td>Release candidate</td>
+<td><code>vX.Y.0-rcN</code>, a pre-release tagged on <code>release/X.Y</code> ahead of the final <code>vX.Y.0</code>.</td>
 </tr>
 <tr>
 <td>Ritual rate</td>
@@ -249,16 +352,21 @@ questions are marked <strong>[OPEN]</strong> inline.</p>
 <h2 id="13-testing-strategy">13. Testing strategy</h2>
 <ul>
 <li><strong>Offline first.</strong> Every leaf has a stub, so the whole state machine runs without a model;
-about 2,460 offline tests run in under five minutes.</li>
+about 3,900 offline tests cover it.</li>
 <li><strong>Red before green.</strong> A fix ships with a test that fails without it (ADR-0006); the same rule
 applies to harness changes made through pdca-pdca.</li>
-<li><strong>Real git, stubbed <code>gh</code>.</strong> Integration-line, carry and merge behaviour is tested against
-real repositories with a stubbed <code>gh</code>.</li>
+<li><strong>Real git, stubbed <code>gh</code>.</strong> Integration-line, per-bundle base, carry and merge behaviour is
+tested against real repositories with a stubbed <code>gh</code>.</li>
+<li><strong>Real GitHub, by hand.</strong> <code>tools/live/stack_mode_live.py</code> runs stack mode on a private
+sandbox repository with fixed patches in place of the model leaves. It is run after a
+change to stack mode, never in CI.</li>
 <li><strong>Template round-trip.</strong> The root suite renders the template and runs <code>copier update</code> from
-the previous release.</li>
+the previous release on the same line.</li>
+<li><strong>Release candidates.</strong> What a candidate turns up is fixed on the release branch and tagged
+as the next candidate; the final tag goes on the last candidate's commit.</li>
 <li><strong>[OPEN]</strong> Most tests are coupled to module shapes rather than behaviour (about 122
-<code>subprocess</code>/<code>_invoke</code> patches); step 2 moves them onto one fake runner, and step 1 adds
-golden-file tests against frozen bundles.</li>
+<code>subprocess</code>/<code>_invoke</code> patches at the review); step 2 moves them onto one fake runner, and
+step 1 adds golden-file tests against frozen bundles.</li>
 </ul>
 
     </article>

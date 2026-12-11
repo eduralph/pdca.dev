@@ -407,8 +407,12 @@ it.</li>
 <li><strong><code>signoff</code></strong> — interactive, touch point #2. There's no model judgment here;
 the leaf just instruments the human recording §9. <code>pdca signoff</code> (above) is
 the one-command capture.</li>
-<li><strong><code>publisher</code></strong> — interactive, Check's closing work. Turns an accepted bundle
-into a draft PR per your project's conventions (INTEGRATION §8).</li>
+<li><strong><code>publisher</code></strong> — interactive, Check's closing work. Drafts the commit
+message and the PR description for an accepted bundle per your project's
+conventions (INTEGRATION §8), on a copy of the target that has no remote and
+without the forge and git logins the driver removes from its environment
+(the list and its limits: <a href="/guide/03-plan.html#stop-discipline">03</a>). The driver, not the leaf, then cuts the
+branch, pushes it and opens the draft PR.</li>
 <li><strong><code>[[leaves.advisory]]</code></strong> (optional) — any number of extra reviewer-shaped
 leaves for other lenses (correctness, cleanup, refutation). Never gate.</li>
 </ul>
@@ -547,6 +551,14 @@ message, which get drafted at publish, after Check). That one is <em>not</em> ro
 §6: its real verdict is owed to the gate that re-runs the row before anything is
 pushed, not to you, so it shows in the matrix and §5 with its reason and nothing
 lands on your checklist.</p>
+<p>The same split says which leaf may touch a cell. A leaf <strong>supplies</strong> what a cell
+is about: the planner the spec (<code>C1</code>), the builder the patch (<code>C3</code>) and the test
+behind <code>C2</code> and <code>C4</code>, the publisher the commit message and PR description <code>T4</code>
+checks. No leaf <strong>decides</strong> a cell: the gate runner decides the six gate cells,
+and you decide <code>C5</code>, <code>T5</code> and validation at sign-off. The reviewer and the
+advisory leaves only <strong>advise</strong>, on every cell, and the sign-off leaf only
+records what you decided. The spec lays this out cell by cell and leaf by leaf:
+<a href="/spec/04-validation-tooling.html#the-551-by-leaf">the 5/5/1 by leaf</a>.</p>
 <p>The three mechanisms — gates, reviewer, assembly — run in that order, next.</p>
 <h3 id="gates--the-deterministic-oracles">Gates — the deterministic oracles</h3>
 <p>Gates are deterministic Check commands with a pass/fail result, each tagged
@@ -1456,12 +1468,16 @@ and merges each <em>non-final</em> wave's PRs to advance the base; even there th
 dependency waves (<a href="/spec/09-parallel-lanes.html">09 parallel lanes in the spec</a>;
 mechanics in <a href="/guide/07-crosscutting.html#waves-in-execution">step 07</a>); in the default
 <code>stack</code> mode each wave's published PR branches are folded onto a run-scoped
-integration branch the next wave builds on, and each dependent opens a
-<strong>stacked</strong> draft PR against the real base — the harness still never merges,
-so you review and merge the stack bottom-up yourself, with merge commits. That
-is how #885 and #886 landed. Only the opt-in <code>[driver].wave_mode = &quot;merge&quot;</code>
-(own-repo / CD, where you hold merge rights on the base) relaxes this,
-<code>gh pr merge</code>-ing each wave before the next builds.</p>
+integration branch, each dependent is built on a base holding only the
+prerequisites it declares (at a seam, such as a prerequisite carried from an
+earlier run, on the run's whole line, so its PR carries every earlier-wave
+branch), and it opens a <strong>stacked</strong> draft PR against the real
+base — the harness still never merges, so you review and merge the stack
+bottom-up yourself, with merge commits. That is how #885 and #886 landed.
+<code>[driver].wave_mode = &quot;none&quot;</code> keeps the wave order but stacks nothing: each
+accepted fix gets a plain draft PR off the real base, and a dependent waits
+until its prerequisite has merged. Only the opt-in <code>[driver].wave_mode = &quot;merge&quot;</code> (own-repo / CD, where you hold merge rights on the base) relaxes the
+discipline, <code>gh pr merge</code>-ing each wave before the next builds.</p>
 <p>State: <code>COMPLETE</code>, published. On to the cross-cycle beat — <a href="/guide/06-act.html">step 06</a>.</p>
 <p>← <a href="/guide/04-do.html">04 Do</a> · <a href="/guide/">Index</a> · next: <a href="/guide/06-act.html">06 Act →</a></p>
 

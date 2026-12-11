@@ -234,10 +234,13 @@ its prerequisite — the wave mechanics in <a href="/guide/07-crosscutting.html#
 <hr />
 <h2 id="how-it-works">How it works</h2>
 <h3 id="the-leaf-and-the-guards-around-it">The leaf, and the guards around it</h3>
-<p>Do has exactly one leaf — <code>builder</code>, covered above in
-<a href="#how-to-use">How to use</a> including its per-bundle variants and escalation
-ladder. Unlike Plan, Do has no leaves of its own beyond that one: no split, no
-size judgment happens here — Do just builds what the brief says and stops.</p>
+<p>Do's leaf is <code>builder</code>, covered above in <a href="#how-to-use">How to use</a> including
+its per-bundle variants and escalation ladder. No split happens here: Do builds
+what the brief says and stops. One other model can run in this beat. With
+<code>[driver].size_guard</code> on and a command-mode <code>[leaves.sizer]</code>, the size guard
+below calls the sizer before the builder. What the sizer leaves in the bundle
+is checked as the builder's output is, and it may leave only <code>sizing.json</code>
+(<a href="#where-the-builder-writes-and-what-holds-do-back-issue-976">below</a>).</p>
 <p>Do doesn't add any gating logic of its own, but it's flanked on both sides by
 the same <strong>pre-dispatch policy check</strong> — the mechanism itself, and the
 <code>[driver].dependency_guard</code> / <code>[driver].size_guard</code> config, are defined once in

@@ -289,9 +289,14 @@ bundle's patch to a clean worktree and runs only the test it ships.</p>
 <hr />
 <h2 id="1c-wire-pdcatoml">1c. Wire: <code>pdca.toml</code></h2>
 <p><code>pdca.toml</code> is the driver's only config. Two things matter most: the <strong>leaves</strong>
-(the commands each beat runs) and the <strong>gates</strong> (the deterministic Check
+(the model commands the beats run) and the <strong>gates</strong> (the deterministic Check
 oracles). Here is Wyrd's real config, trimmed to the shape.</p>
-<h3 id="the-leaves--one-command-per-beat">The leaves — one command per beat</h3>
+<h3 id="the-leaves--one-command-per-model-step">The leaves — one command per model step</h3>
+<p>A leaf is a point inside a beat where a model runs. There are four beats and
+more leaves than beats: Plan has the planner, Do the builder, Check the
+reviewer, the sign-off and the publisher, and Act its own. Those six
+are the standard leaves; Act runs across cycles, at its cadence. The sizer, the splitter and the two pools of advisory reviewers are
+optional leaves beside them (<a href="/guide/09-configuration-reference.html#leaves">09</a>).</p>
 <pre><code class="language-toml">[leaves.planner]
 mode = &quot;command&quot;
 family = &quot;claude&quot;
@@ -331,7 +336,15 @@ argv = [&quot;claude&quot;, &quot;--agent&quot;, &quot;signoff&quot;, &quot;--pe
 </code></pre>
 <p>The interactive leaves (planner, signoff, publisher, act) open Claude in your
 terminal because they're the human touch points. The headless ones (builder,
-reviewer) run unattended.</p>
+reviewer) run unattended. How far each is confined depends on its family and
+its <code>argv</code>: the builder as
+<a href="/guide/04-do.html#where-the-builder-writes-and-what-holds-do-back-issue-976">step 04</a>
+describes; a Claude reviewer always in <a href="/guide/05-check.html#the-leaf-sandbox">the leaf sandbox</a>;
+a Codex one, like Wyrd's, in Codex's own <code>--sandbox workspace-write</code> because its
+<code>argv</code> says so. The harness does not check that a Codex or Gemini reviewer
+switched its sandbox on. <code>pdca doctor</code> tells you before a run when a host
+cannot start a sandbox, and reports a reviewer whose posture is weaker than the
+harness's own.</p>
 <p>Two details of Wyrd's shape are worth copying. <code>model</code> and <code>effort</code> are harness
 keys, not decoration: the driver records them per attempt in the bundle's
 <code>loop-telemetry.json</code>, so an escalation ladder <em>inside</em> one vendor stays

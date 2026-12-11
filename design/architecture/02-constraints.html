@@ -77,8 +77,16 @@ the ADRs. Open questions are marked <strong>[OPEN]</strong> inline.</p>
 <td><code>doctor.py</code> checks both</td>
 </tr>
 <tr>
-<td>Sandboxed leaves need an OS sandbox (bubblewrap) and memory caps via <code>systemd-run</code> on Linux</td>
-<td><code>doctor.py</code>, #551</td>
+<td>A confined leaf runs in its vendor CLI's own sandbox. For Claude Code on Linux that needs <code>bubblewrap</code>, <code>socat</code> and nested user namespaces; a host that restricts those (Ubuntu 24.04 and later) needs the one-time, opt-in <code>sudo make sandbox-install</code></td>
+<td><code>doctor.py</code>, #917, #950</td>
+</tr>
+<tr>
+<td>A leaf's memory bound is enforced through <code>systemd-run</code> on Linux and is skipped where the host cannot enforce it</td>
+<td><code>leaves.py</code>, #420</td>
+</tr>
+<tr>
+<td>Stack mode needs merge commits on the target: a squash or rebase merge puts a change on the base as new commits, not the ones its dependents carry</td>
+<td><a href="/guide/07-crosscutting.html#waves-in-execution"><code>docs/07</code></a>, #626</td>
 </tr>
 <tr>
 <td>A rendered instance's <code>main</code> may be protected; the driver must not need to push to it</td>
@@ -92,15 +100,22 @@ the ADRs. Open questions are marked <strong>[OPEN]</strong> inline.</p>
 <li>Apache-2.0 with DCO sign-off on every commit (ADR-0002).</li>
 <li>The harness is developed with itself through the pdca-pdca instance, so a broken driver
 blocks its own fix. Changes therefore land as small strangler steps (ADR-0016).</li>
+<li>A release is a tag on <code>main</code>, or on its release branch once that exists. A release may
+start as candidates (<code>vX.Y.0-rcN</code>): the first one cuts <code>release/X.Y</code>, fixes for the
+candidate land there, and <code>main</code> moves on to the next version. Bug fixes for the latest
+release ship from its branch as patch tags (<a href="https://github.com/eduralph/pdca-harness/blob/main/README.md#releases">README</a>).</li>
 </ul>
 <h2 id="23-conventions">2.3 Conventions</h2>
 <ul>
 <li>Bundle state lives in files under <code>results/issue_&lt;id&gt;/</code> (ADR-0003).</li>
 <li>Every claim in a brief, review or design doc cites <code>path:line</code> on a stated commit.</li>
 <li>One logical change per PR; every change ships with a test or a stated reason why none is
-possible (<code>CONTRIBUTING.md</code>).</li>
+possible (<code>CONTRIBUTING.md</code>). Every PR names its issue, and <code>AGENTS.md</code> holds the review
+rubric both authors and reviewers work from.</li>
 <li>Diagrams are Mermaid source; no Obsidian <code>[[wikilinks]]</code> in <code>docs/</code> (checked by
 <code>docs/publishing/tools/lint_docs.py</code>).</li>
+<li>Accepted ADRs, accepted proposals and stable specs are frozen (<code>docs-immutability</code>); this
+folder is the part that is edited.</li>
 </ul>
 
     </article>

@@ -49,7 +49,7 @@
 <!-- Vendored snapshot of the canonical PDCA spec. Obsidian [[wikilinks]] converted to relative Markdown links. The authoritative living source is the project wiki; re-vendor when it changes. -->
 <h2 id="purpose">Purpose</h2>
 <p>A working reference for the <strong>PDCA quality cycle</strong> used in this project, and portable to any project where one contribution turns one cycle. Written for the human who authors specs (Plan) and improves the process (Act), for future Claude instances running the contribution work (Do and most of Check), and for anyone wanting to adopt the same cycle elsewhere.</p>
-<p><strong>Built today.</strong> Docs 01–02 describe the <em>model</em> and the <em>artifacts</em>; doc 03 describes the <em>automation</em>. The automation now <strong>ships and runs</strong>: the deterministic driver, the continuous <code>pdca flow</code>, the gate runner, the eight model leaves, the sign-off queue, and the Act tooling are all <code>[built]</code> (see the maturity legend at the top of <a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a>). What each project still supplies is the tracker-specific Plan scaffolding, the real gate check rows (the status-today column in <a href="/spec/04-validation-tooling.html">04 - Validation Tooling</a>'s tier matrix), and the real leaf commands. The model holds; the orchestration is built.</p>
+<p><strong>Built today.</strong> Docs 01–02 describe the <em>model</em> and the <em>artifacts</em>; doc 03 describes the <em>automation</em>. The automation now <strong>ships and runs</strong>: the deterministic driver, the continuous <code>pdca flow</code>, the gate runner, the eight model leaves, the sign-off queue, the dependency waves, the builder's confinement and the Act tooling are all <code>[built]</code> (see the maturity legend at the top of <a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a>). What each project still supplies is the tracker-specific Plan scaffolding, the real gate check rows (the status-today column in <a href="/spec/04-validation-tooling.html">04 - Validation Tooling</a>'s tier matrix), and the real leaf commands. The model holds; the orchestration is built.</p>
 <h2 id="the-cycle-in-one-paragraph">The cycle in one paragraph</h2>
 <p>One contribution turns one PDCA cycle: <strong>Plan</strong> (author the spec) → <strong>Do</strong> (implement) → <strong>Check</strong> (verify the built artifact — correctness, conformance, <em>and</em> validation, all against the spec) → <strong>Act</strong> (process improvement: adjust the spec template, ruleset, gates, or agent skills so the issues this cycle exposed do not recur) → back to <strong>Plan</strong> with a better baseline. Plan + Do + Check operate on the <strong>contribution</strong> (this bug, this fix); Act operates on the <strong>process</strong> (the ruleset, the template, the workflow). The next Do should not recreate the issues the previous Act tried to eliminate — if it does, the Act was not effective.</p>
 <h2 id="three-layers">Three layers</h2>
@@ -101,6 +101,10 @@ questions, Future Work) and Plan-internal grounding investigations.</li>
 <h2 id="changelog">Changelog</h2>
 <ul>
 <li>2026-06-02 — initial documentation set built from Folds2 source.</li>
+<li>2026-12-11 — brought up to harness 0.60: the builder as code under review and evidence
+ownership (03, 02), leaves without the operator's credentials (03), per-bundle bases, holds
+and the flow exit status (09, 03), <code>Merges with</code> and the <code>none</code> wave mode's hold (09), the
+5/5/1 mapped to the leaves (04), and the matching glossary terms (08).</li>
 </ul>
 <hr class="__chatgpt_plugin">
     </article>

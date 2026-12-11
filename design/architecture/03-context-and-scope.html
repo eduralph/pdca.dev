@@ -59,6 +59,7 @@ flowchart LR
       B[(&quot;results/issue_*/&lt;br/&gt;bundles&quot;)]
       PR[&quot;process/&lt;br/&gt;act-log · ledger&quot;]
     end
+    O[(&quot;&amp;lt;instance&amp;gt;.pdca-do/&lt;br/&gt;Do output directories&quot;)]
     T[&quot;Target repo&lt;br/&gt;(code under change)&quot;]
     GH[&quot;GitHub&lt;br/&gt;issues · PRs · CI&quot;]
     M[&quot;Model CLIs&lt;br/&gt;claude · codex · gemini&quot;]
@@ -69,8 +70,13 @@ flowchart LR
     D -- &quot;worktrees, gates, branches&quot; --&gt; T
     D -- &quot;gh: issues, draft PRs&quot; --&gt; GH
     D -- &quot;leaf sessions&quot; --&gt; M
+    M -- &quot;builder output&quot; --&gt; O
+    D -- &quot;copy-in of Do's files&quot; --&gt; O
     TPL -- &quot;copier copy / update&quot; --&gt; INST
 </div>
+<p>A builder never writes into the bundle. It writes into its own output directory beside the
+instance root, and the driver copies Do's files in from there
+(<a href="/design/architecture/06-runtime-view.html#62-other-important-paths">§6.2</a>).</p>
 <h2 id="32-external-interfaces">3.2 External interfaces</h2>
 <table>
 <thead>
@@ -94,17 +100,22 @@ flowchart LR
 <tr>
 <td>Gate scripts (<code>[[gates.checks]]</code>)</td>
 <td>out/in</td>
-<td>rc 0 pass, rc 77 or a <code>PDCA-UNVERIFIABLE:</code> line unverifiable, anything else fail. <strong>[OPEN]</strong> written down only in code and spec doc 04 until the bundle-format spec (#712).</td>
+<td>rc 0 pass; rc 77, or rc 0 with a line that starts <code>PDCA-UNVERIFIABLE:</code>, unverifiable; rc 0 with a line that starts <code>PDCA-DEFERRED:</code> deferred, for a check publish runs again; any other exit fails, whatever the output says (the full protocol is in <a href="/spec/04-validation-tooling.html">spec doc 04</a>). A gating row that is <code>unverifiable</code> rolls <code>overall</code> up to <code>unverifiable</code>, never to <code>pass</code> (#1060); a deferred row does not count either way. <strong>[OPEN]</strong> written down only in code and spec doc 04 until the bundle-format spec (#712).</td>
 </tr>
 <tr>
 <td>Model CLIs</td>
 <td>out/in</td>
-<td>Prompt on stdin; <code>stream-json</code> (claude) or JSON events (codex) back; profiles in <code>families.py</code>.</td>
+<td>Prompt on stdin; <code>stream-json</code> (claude) or JSON events (codex) back; profiles in <code>families.py</code>. Each builder family is confined in its own way (<a href="/design/architecture/08-crosscutting-concepts.html#810-security">§8.10</a>).</td>
 </tr>
 <tr>
 <td>GitHub PRs</td>
 <td>out</td>
-<td>Draft PRs only; never ready, merge or approve (ADR-0004).</td>
+<td>Draft PRs, pushed and opened by the driver. Ready-marks, merges and approvals are the human's (ADR-0004); only <code>wave_mode = &quot;merge&quot;</code> readies and merges, and only PRs the harness opened and marked itself, never the final wave's.</td>
+</tr>
+<tr>
+<td>Host credentials</td>
+<td>—</td>
+<td>Not an interface: the driver removes the forge and git logins it knows of from the publisher leaf's environment, and a seeded leaf policy denies sandboxed commands the credential locations it names (#931, #935). Neither is complete: the publisher is not sandboxed, and a command exempted from the sandbox is outside the policy.</td>
 </tr>
 <tr>
 <td>Instance git</td>
@@ -114,9 +125,10 @@ flowchart LR
 </tbody>
 </table>
 <h2 id="33-out-of-context">3.3 Out of context</h2>
-<p>Merging PRs, CI configuration of the target project, model hosting, and scheduling runs. Two
-batch-housekeeping steps — choosing the next batch and consolidating an earlier run's PRs —
-are done by a person today; #698 brings them into the Plan beat.</p>
+<p>Merging PRs (outside the opt-in merge mode), CI configuration of the target project, model
+hosting, and scheduling runs. Two batch-housekeeping steps — choosing the next batch and
+consolidating an earlier run's PRs — are done by a person today; #698 brings them into the
+Plan beat.</p>
 
     </article>
   </main>

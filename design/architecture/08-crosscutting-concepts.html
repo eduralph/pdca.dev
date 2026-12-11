@@ -48,35 +48,215 @@
     <article class="prose">
 <h1 id="8-cross-cutting-concepts">8. Cross-cutting concepts</h1>
 <blockquote>
-<p>Living document. The ideas the rest of the design is built on. Terms are also in the
-glossary (<a href="/design/architecture/10-quality-risks-glossary.html#12-glossary">§12</a>). The walkthrough's
-<a href="/guide/07-crosscutting.html"><code>docs/07-crosscutting.md</code></a> covers size, iteration and parallel
-execution in operating detail. Open questions are marked <strong>[OPEN]</strong> inline.</p>
+<p>Living document. The ideas the rest of the design is built on, as of <code>main</code> @ <code>ff0cedb</code>.
+Terms are also in the glossary (<a href="/design/architecture/10-quality-risks-glossary.html#12-glossary">§12</a>). The
+walkthrough's <a href="/guide/07-crosscutting.html"><code>docs/07-crosscutting.md</code></a> covers size, iteration
+and parallel execution in operating detail. Open questions are marked <strong>[OPEN]</strong> inline.</p>
 </blockquote>
 <h2 id="81-the-bundle">8.1 The bundle</h2>
 <p>One contribution is one directory, <code>results/issue_&lt;id&gt;/</code>. Its artifacts — <code>brief.md</code>,
 <code>patch.diff</code>, <code>build-notes.md</code>, <code>check-gates.json</code>, <code>check-review.md</code>, <code>SUMMARY.md</code>,
 <code>publish.json</code> and the iteration archives — are the whole state (ADR-0003).</p>
+<p>Every bundle file has exactly one owner: Plan, Do, the driver, Check or sign-off
+(<code>state.EVIDENCE_OWNERS</code>, <code>state.py:228</code>). A file counts as evidence only if its owner wrote
+it. <strong>[OPEN]</strong> the owner is enforced around Do and the sizer only; the files themselves carry
+no provenance yet (#854, 0.61).</p>
 <h2 id="82-beats-and-leaves">8.2 Beats and leaves</h2>
-<p>Four beats: Plan, Do, Check, Act. Models run only at leaves within them, each configured in
-<code>[leaves.*]</code> with <code>mode = stub | command</code> and <code>interactive</code>. Review, sign-off and publish are
-steps of Check, not beats. Stub mode runs the whole machine without a model, which is how the
-offline suite and <code>flow --rehearse</code> work.</p>
+<p>There are exactly four beats: Plan, Do, Check, Act. Review, sign-off and publish are <em>steps</em>
+of Check, not beats. A <strong>leaf</strong> is a point inside a beat where a model runs. A beat can hold
+several leaves, and a leaf fills an artifact; it never decides what happens next.</p>
+<table>
+<thead>
+<tr>
+<th>Leaf</th>
+<th>Beat, step</th>
+<th>Runs</th>
+<th>Fills</th>
+<th>Configured in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>planner</td>
+<td>Plan</td>
+<td>interactive</td>
+<td><code>brief.md</code></td>
+<td><code>[leaves.planner]</code></td>
+</tr>
+<tr>
+<td>plan advisory (optional pool)</td>
+<td>Plan, after the brief</td>
+<td>headless</td>
+<td><code>plan-advisory-&lt;id&gt;.md</code></td>
+<td><code>[[leaves.plan_advisory]]</code></td>
+</tr>
+<tr>
+<td>splitter (optional)</td>
+<td>Plan, through <code>pdca split</code></td>
+<td>interactive</td>
+<td><code>split-proposal.md</code></td>
+<td><code>[leaves.splitter]</code></td>
+</tr>
+<tr>
+<td>sizer (optional, a stub by default)</td>
+<td>Before Do's builder, called by the pre-dispatch size guard</td>
+<td>headless</td>
+<td><code>sizing.json</code>, and nothing else</td>
+<td><code>[leaves.sizer]</code></td>
+</tr>
+<tr>
+<td>builder</td>
+<td>Do</td>
+<td>headless</td>
+<td><code>patch.diff</code>, the test, <code>build-notes.md</code>, in its output directory</td>
+<td><code>[leaves.builder]</code>, variants, escalation ladder</td>
+</tr>
+<tr>
+<td>reviewer</td>
+<td>Check, review</td>
+<td>headless</td>
+<td><code>check-review.md</code></td>
+<td><code>[leaves.reviewer]</code></td>
+</tr>
+<tr>
+<td>advisory (optional pool)</td>
+<td>Check, review</td>
+<td>headless</td>
+<td><code>check-advisory-&lt;id&gt;.md</code></td>
+<td><code>[[leaves.advisory]]</code></td>
+</tr>
+<tr>
+<td>sign-off</td>
+<td>Check, sign-off</td>
+<td>interactive</td>
+<td>the human's decision token; the driver writes §9</td>
+<td><code>[leaves.signoff]</code></td>
+</tr>
+<tr>
+<td>publisher</td>
+<td>Check, publish</td>
+<td>interactive</td>
+<td><code>commit-msg.txt</code>, <code>pr-description.md</code>; the driver pushes and opens the PR</td>
+<td><code>[leaves.publisher]</code></td>
+</tr>
+<tr>
+<td>act</td>
+<td>Act</td>
+<td>interactive</td>
+<td>proposed process deltas</td>
+<td><code>[leaves.act]</code></td>
+</tr>
+</tbody>
+</table>
+<p>The six standard leaves are planner, builder, reviewer, sign-off, publisher and act;
+&quot;the six leaves&quot; elsewhere means these. Act runs across cycles, at <code>act_cadence</code>, not once
+per cycle. Each is set to <code>mode = stub | command</code>. Stub mode
+runs the whole machine without a model, which is how the offline suite and <code>flow --rehearse</code>
+work. Interactive leaves hand the terminal to a person; headless leaves run unattended.</p>
 <h2 id="83-evidence-and-gates">8.3 Evidence and gates</h2>
-<p><code>[[gates.checks]]</code> rows run in a reconstructed worktree. Exit 0 passes, 77 or a
-<code>PDCA-UNVERIFIABLE:</code> line is unverifiable, anything else fails. Only gating rows block; the
-per-fix red→green C4 row gates by default (ADR-0006). The Check rubric is an 11-row matrix
-(C1–C5 correctness, T1–T5 tests and conformance, V fitness to purpose) laid over the gates.</p>
+<p><code>[[gates.checks]]</code> rows run in a reconstructed worktree. Exit 0 passes; exit 77, or exit 0
+with a line that starts <code>PDCA-UNVERIFIABLE:</code>, is unverifiable; any other exit fails, whatever
+the output says. Only gating rows block; the
+per-fix red→green C4 row gates by default (ADR-0006). A gating row that timed out or declared
+itself unverifiable rolls the result up to <code>unverifiable</code>, never to <code>pass</code> (#1060); a gating
+failure takes precedence over it. A gate whose command cannot start (a missing tool, a launch
+error) fails; it is unverifiable only if the gate says so. The Check rubric is an
+11-row matrix, the 5/5/1 (<code>gates._FIVE_FIVE_ONE</code>): C1–C5 correctness, T1–T5 conformance and V,
+fitness to purpose. Each row is an input, a gate or a judgment, and that kind fixes which
+leaf may touch it:</p>
+<table>
+<thead>
+<tr>
+<th>Rows</th>
+<th>Kind</th>
+<th>Supplied by</th>
+<th>Decided by</th>
+<th>Advised on by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C1 Spec</td>
+<td>input</td>
+<td>planner</td>
+<td>—</td>
+<td>plan advisory, reviewer</td>
+</tr>
+<tr>
+<td>C3 Change</td>
+<td>input</td>
+<td>builder</td>
+<td>—</td>
+<td>reviewer, advisory</td>
+</tr>
+<tr>
+<td>C2 Reproduction, C4 Verification</td>
+<td>gate</td>
+<td>builder (the test)</td>
+<td>the gate runner</td>
+<td>reviewer, advisory</td>
+</tr>
+<tr>
+<td>T1 Structure, T2 Shape, T3 Runtime</td>
+<td>gate</td>
+<td>the project's gate rows</td>
+<td>the gate runner</td>
+<td>reviewer</td>
+</tr>
+<tr>
+<td>T4 Contribution</td>
+<td>gate</td>
+<td>publisher, after sign-off</td>
+<td>the contribution check, at publish</td>
+<td>reviewer</td>
+</tr>
+<tr>
+<td>C5 Causal adequacy, T5 Judgment</td>
+<td>judgment</td>
+<td>—</td>
+<td>the human at sign-off</td>
+<td>reviewer, advisory</td>
+</tr>
+<tr>
+<td>V Validation</td>
+<td>judgment</td>
+<td>—</td>
+<td>the human at sign-off</td>
+<td>reviewer, always <code>NEEDS-HUMAN</code></td>
+</tr>
+</tbody>
+</table>
+<p>No leaf is in the deciding column. The sign-off leaf records the human's decision and the
+driver writes §9; the sizer, the splitter and act hold no row. The reviewer writes a verdict
+for all eleven rows, and a <code>NEEDS-HUMAN</code> one becomes a §6 item (<a href="#84-the-sign-off-and-c6">§8.4</a>).
+The spec has the full account:
+<a href="/spec/04-validation-tooling.html#the-551-by-leaf">the 5/5/1 by leaf</a>.</p>
 <h2 id="84-the-sign-off-and-c6">8.4 The sign-off and C6</h2>
 <p>§6 NEEDS-HUMAN lists what only a person can clear; §9 records the decision. <code>accept</code> is refused
-while any §6 row is open (ADR-0004). <strong>[OPEN]</strong> roughly 30% of §6 rows are items no leaf can
-ever clear (risk R2); the evidence contract in step 1 addresses it (#712).</p>
+while any §6 row is open (ADR-0004). A plan-advisory finding the human ticked stays cleared
+across an iterate-do, and a sign-off reason is kept on one line so pasted text cannot pass
+for a §6 list (#603, #604). <strong>[OPEN]</strong> roughly 30% of §6 rows are items no leaf can ever
+clear (risk R2); the evidence contract in step 1 addresses it (#712).</p>
 <h2 id="85-decorrelation">8.5 Decorrelation</h2>
 <p>The reviewer and advisory leaves run on a different vendor than the builder that actually ran,
-without <code>build-notes.md</code>, against a disposable copy of base + patch (ADR-0005).</p>
+without <code>build-notes.md</code>, against a disposable copy of base + patch (ADR-0005). Under the
+<code>vendor-complement</code> advisory selection, a bundle with no different-vendor advisory is still
+reviewed, and a §6 note says the review was not independent. <strong>[OPEN]</strong> nothing refuses a
+reviewer configured on the builder's vendor (#710).</p>
 <h2 id="86-stop-discipline">8.6 STOP discipline</h2>
-<p>Leaves may push to a feature branch and open a draft PR. Marking ready, merging and approving
-are the human's, enforced by a <code>gh</code> shim and the <code>builder_guard</code> PreToolUse hook.</p>
+<p>No leaf marks a PR ready, merges it or approves it; those are the human's. The rule binds
+every leaf. Two safeguards back it for the builder and the publisher: the <code>builder_guard</code>
+PreToolUse hook for a claude one, a <code>gh</code> shim on <code>PATH</code> for any other. They block the
+<code>gh pr ready</code> and <code>gh pr merge</code> command paths; they are not an authorization boundary, and
+the shim is skipped when the hook file or <code>gh</code> is not found. The other leaves run under the
+written rule and the human at the keyboard. Since 0.60 nothing
+a claude builder loads can switch the hook off (<a href="#810-security">§8.10</a>). That holds for an
+instance rendered with the guard, the default; one rendered with <code>ship_merge_guard = false</code> ships no hook and relies on
+the host's own governance. A builder may still push a feature branch and
+open a draft PR so CI can exercise its patch. The PR that contributes an accepted bundle is
+cut, pushed and opened by the driver; the publisher leaf only drafts its text. Merge mode is
+the one path on which the driver itself readies and merges, and it refuses a PR whose head is
+on a fork or that it did not open (#658, #806).</p>
 <h2 id="87-size-iteration-and-splitting">8.7 Size, iteration and splitting</h2>
 <p>An a-priori size estimate (and an optional sizer leaf) warns before Do; an empirical size
 signal flags oversized patches at Check; the splitter proposes child bundles and <code>split.accept</code>
@@ -85,21 +265,105 @@ adds a carry-forward block to the brief. <strong>[OPEN]</strong> size controls a
 ever produced a smaller patch than the previous one (risk R6).</p>
 <h2 id="88-waves-lanes-and-integration-lines">8.8 Waves, lanes and integration lines</h2>
 <p>Batches are levelled into waves by declared edges; lanes run bundles in parallel worktrees.
-Stack mode folds each accepted wave onto an integration line that later waves are cut from;
-merge mode merges in wave order. The 0.60 milestone fixed most of the known gaps here; their
-invariants are the input to step 6 (#715).</p>
+<code>[driver].wave_mode</code> has three values, and an unknown one is refused with exit 2 (#842):</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>What a later wave is built on</th>
+<th>What the driver does to PRs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stack</code> (default)</td>
+<td>A base of the bundle's own, holding only its declared prerequisites; the real base when it declares none; the run's line at a seam</td>
+<td>Opens drafts against the real base; merges nothing</td>
+</tr>
+<tr>
+<td><code>merge</code></td>
+<td>The target base, after the earlier wave merged into it</td>
+<td>Readies and merges non-final waves; the final wave stays a draft</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>The real base; a dependent waits until its prerequisite has merged</td>
+<td>Opens one plain draft per fix; an <code>Onto branch</code> fix still lands on its existing PR</td>
+</tr>
+</tbody>
+</table>
+<p>The invariants 0.60 settled for stack mode, which step 6 (#715) turns into property tests:</p>
+<ul>
+<li>A PR holds its own work and the work it declares, nothing else from the run (#727). At a
+seam the bundle stays on the run's line, and its PR carries every earlier-wave branch
+there.</li>
+<li>A fold never puts on the line work that would undo other work there, and never keeps the
+commits of a closed or skipped bundle (#623, #673, #672).</li>
+<li>A branch the line took is held to the head it was taken at; a rewrite stops the run (#633,
+#685, #695).</li>
+<li>One bundle's failure holds that bundle and what depends on it, not the run (#674, #738,
+#747).</li>
+</ul>
+<p>A brief may also declare <code>Merges with:</code> for bundles that must land together. Merge mode
+cannot merge such a group as one yet and refuses it; stack mode is unchanged (#412).</p>
+<p><strong>[OPEN]</strong> a base is still a fresh fetch, so a commit that lands on <code>main</code> mid-run enters a
+dependent's base (#765). ADR-0023 (proposed) pins one base commit per bundle.</p>
 <h2 id="89-contain-and-degrade">8.9 Contain and degrade</h2>
 <p>A failing step of one bundle is contained so the batch continues (<code>flow._isolate</code>,
-<code>flow.py:52</code>). <strong>[OPEN]</strong> the same pattern hides real failures: an exception leaves a bundle
-silently behind, and a leaf that exits 0 with no output was once read as &quot;0 findings&quot; for nine
-bundles. Step 5 replaces it with typed outcomes (<code>Ok / Held / FailedInfra</code>, #714).</p>
+<code>flow.py:54</code>). 0.60 replaced the common silent cases with named holds and a non-zero exit
+(<a href="/design/architecture/06-runtime-view.html#62-other-important-paths">§6.2</a>). <strong>[OPEN]</strong> the pattern itself remains:
+an exception still leaves a bundle behind with only a log line, and outcomes are not typed.
+Step 5 replaces it with <code>Ok / Held / FailedInfra</code> (#714).</p>
 <h2 id="810-security">8.10 Security</h2>
 <p>The trust boundary is the accept path: no leaf output, tracker text or gate output may
-release a publish on its own (ADR-0004). Leaves run with <code>Edit</code>/<code>Write</code>/<code>Bash</code> and are
-treated as able to leave any file in any state. Sandboxed leaves (reviewer, advisory) run in an
-OS sandbox with a memory cap. <strong>[OPEN]</strong> three known gaps: the sign-off session can edit §9,
-nothing checks reviewer ≠ builder vendor, and the claude builder is not confined to its
-worktree (#710).</p>
+release a publish on its own (ADR-0004). A leaf is treated as able to leave any file it can
+reach in any state, so 0.60 narrowed what each leaf can reach and what the driver believes.</p>
+<table>
+<thead>
+<tr>
+<th>Leaf</th>
+<th>What confines it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>builder (claude)</td>
+<td>Runs in its output directory under a sandbox policy the driver writes and reads back before every launch. Every ambient settings source and MCP server is off. Its sandboxed commands write only to the tree it edits, its lane's git dir and its output directory (#1054). A command the instance lists in <code>[leaves.sandbox].unsandboxed_commands</code> is exempt here too, not only in Check.</td>
+</tr>
+<tr>
+<td>builder (codex)</td>
+<td><code>--sandbox workspace-write</code> with cwd in the worktree; it is granted its output directory and the lane's git dirs, never the bundle (#1031).</td>
+</tr>
+<tr>
+<td>builder (gemini)</td>
+<td>The driver holds its sandbox on against a leftover environment variable or <code>.env</code>, and reports an <code>--include-directories</code> that widens it (#1098, #1099).</td>
+</tr>
+<tr>
+<td>any builder</td>
+<td>The output directory is where a builder is told to write; it is a barrier only where the sandbox withholds the bundle (claude, codex). A gemini builder is granted the bundle, so there the comparison after the build is what refuses a planted file. A builder that runs unconfined says so on every Do, and such a build is refused when another bundle changed under it (#1038). Lane git state a builder could have written is never trusted (#1052, #1089).</td>
+</tr>
+<tr>
+<td>sizer</td>
+<td>May leave only <code>sizing.json</code>; anything else is removed and the build refused (#918).</td>
+</tr>
+<tr>
+<td>reviewer, advisory (claude)</td>
+<td>Always under the seeded policy: sandbox on and fail-closed, the named credential locations and environment tokens denied to sandboxed commands (#935, #936). A command named in <code>[leaves.sandbox].unsandboxed_commands</code> runs outside it; <code>pdca doctor</code> flags that.</td>
+</tr>
+<tr>
+<td>reviewer, advisory (codex, gemini)</td>
+<td>The vendor's own sandbox. <code>pdca doctor</code> fails its &quot;reviewer sandbox posture&quot; row until <code>posture_reason</code> records why that is accepted (#917).</td>
+</tr>
+<tr>
+<td>publisher</td>
+<td>The forge and git variables the driver knows of are removed and their config lookups redirected; a copy of the target with no remote (#931, #932). Not sandboxed: it keeps its model login, other credentials under other names, and the home directory.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>[OPEN]</strong> known gaps: the sign-off session can edit §9 and nothing checks reviewer ≠ builder
+vendor (#710); the interactive leaves have no OS sandbox (#551); non-claude Check leaves are
+not confined by the harness (#981, #982); bundle files carry no provenance (#854). All but
+#551 are on 0.61; proposal 0006 (draft) gives each agent its own least-privilege identity.</p>
 
     </article>
   </main>

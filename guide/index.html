@@ -65,7 +65,8 @@ codebase.</p>
 copied verbatim from the wyrd-pdca instance (rendered from this template at
 <code>v0.59.0</code>). Paths look like <code>results/issue_779/SUMMARY.md</code>; those are real,
 committed files in that repo, so you can open any of them and read the whole
-artifact rather than the excerpt.</p>
+artifact rather than the excerpt. The text around the quotes describes the
+harness as of <code>0.60</code>.</p>
 </blockquote>
 <h2 id="what-the-harness-is-in-one-paragraph">What the harness is, in one paragraph</h2>
 <p>One contribution turns one <strong>PDCA cycle</strong>: <strong>Plan</strong> (author the spec) → <strong>Do</strong>
@@ -158,7 +159,7 @@ every response the S3 gateway sends.</p>
 <td><a href="/guide/07-crosscutting.html">07</a></td>
 <td>Cross-cutting</td>
 <td>—</td>
-<td>Mechanisms that span beats, not owned by one: size &amp; <code>pdca split</code> (real: issue 736 split into 778 and 779), iteration/carry-forward + auto-iterate, parallel lanes, waves, sweep &amp; cleanup</td>
+<td>Mechanisms that span beats, not owned by one: size &amp; <code>pdca split</code> (real: issue 736 split into 778 and 779), iteration/carry-forward + auto-iterate, parallel lanes, waves and the three wave modes, sweep &amp; cleanup</td>
 </tr>
 <tr>
 <td><a href="/guide/08-command-reference.html">08</a></td>
@@ -217,8 +218,9 @@ RESOLVED          issue_773
 <p>The offline rehearsal in <a href="/guide/02-rehearse-offline.html">step 02</a> needs only Python
 3.11+. A <em>live</em> cycle additionally needs:</p>
 <ul>
-<li><strong>An agent CLI for the leaves.</strong> The Plan, Do, Check-reviewer, sign-off,
-publish, and Act beats run as configured subprocesses (&quot;leaves&quot;) — arbitrary
+<li><strong>An agent CLI for the leaves.</strong> The model steps inside the four beats — the
+planner in Plan, the builder in Do, the reviewer, sign-off and publisher in
+Check, and Act — run as configured subprocesses (&quot;leaves&quot;): arbitrary
 commands set in <code>pdca.toml</code>, so the model is the harness's choice, not a
 requirement. The cycle model itself is <strong>model-agnostic</strong>; it even recommends a
 <em>cross-vendor</em> reviewer (the template defaults the builder to Claude and the
@@ -235,11 +237,19 @@ them as optional (<code>WARN</code>) <code>pdca doctor</code> rows rather than h
 project's gates will differ — you define them in
 <a href="/guide/01-render-and-integrate.html">step 01</a>.</li>
 <li><code>git</code> and (for publishing) the <code>gh</code> CLI.</li>
+<li>On Linux, <strong>bubblewrap</strong> and <strong>socat</strong>: a Claude builder and a Claude Check
+leaf run in a sandbox the driver sets up. <code>pdca doctor</code> reports both, and
+<code>sudo make sandbox-install</code> lets the sandbox start on a host whose AppArmor
+blocks it (<a href="/guide/05-check.html#the-leaf-sandbox">step 05</a>).</li>
 </ul>
 <p>New to the harness? Start with <a href="/guide/00-introduction.html">step 00</a> for the <em>why</em>. Ready
 to set it up? Go to <a href="/guide/01-render-and-integrate.html">step 01</a>. Just want to see the
 driver move a bundle with no model or gates wired up? Jump to
 <a href="/guide/02-rehearse-offline.html">step 02</a>.</p>
+<p>Want to change the harness rather than use it? The
+<a href="/design/">design documentation</a> says why the driver is shaped the way
+it is, and its <a href="/design/architecture/09-build-order-and-roadmap.html">roadmap</a>
+what is built next.</p>
 
     </article>
   </main>

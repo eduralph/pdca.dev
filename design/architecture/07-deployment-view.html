@@ -53,14 +53,25 @@
 <h2 id="71-what-the-user-gets">7.1 What the user gets</h2>
 <p><code>copier copy gh:eduralph/pdca-harness &lt;dir&gt;</code> renders an instance: the driver under <code>src/</code>,
 <code>pdca.toml</code>, <code>docs/INTEGRATION.md</code>, agent prompts and hooks under <code>.claude/</code> and <code>agents/</code>,
-the vendored model spec under <code>PCDA/</code>, gate script scaffolds under <code>engine/</code>, and the offline
+the vendored model spec under <code>PCDA/</code>, gate script scaffolds under <code>engine/</code>, a secret guard
+(<code>.secret-guard/</code>) that keeps Claude Code's local settings out of commits, and the offline
 tests. <code>make install</code> installs the <code>&lt;instance&gt;</code> CLI; <code>copier update</code> brings later releases.</p>
+<p>A running instance also owns two things outside its own tree: per-lane git worktrees of the
+target, and <code>&lt;instance&gt;.pdca-do/</code> beside the instance root, where each Do's output directory
+lives until the driver has copied its files in.</p>
+<p>On a Linux host that restricts unprivileged user namespaces (Ubuntu 24.04 and later), a
+sandboxed Claude leaf cannot start a shell. <code>sudo make sandbox-install</code> is the one-time,
+opt-in fix; <code>pdca doctor</code> says beforehand whether the sandbox can start, and whether a
+reviewer's sandbox is weaker than the harness's own (#950, #917).</p>
 <p>Known instances: getwyrd/wyrd-pdca, eduralph/pdca-pdca (develops the harness itself),
 Ralphovi/autobook-pdca and eduralph/nl-shell-pdca. Instances are not pinned to a template
 version (ADR-0016).</p>
+<p><strong>Releases.</strong> A version is a tag <code>vX.Y.0</code>; <code>release/X.Y</code> carries its patch tags. A release may
+start as candidates <code>vX.Y.0-rcN</code>, cut from <code>release/X.Y</code>, which <code>copier update</code> treats as
+pre-releases and skips unless asked (<code>--vcs-ref</code>).</p>
 <p><strong>[OPEN]</strong> Instance behaviour that the template does not parameterize has no supported home;
-wyrd carries local patches to <code>src/</code> that <code>copier update</code> overwrites. Step 5 adds <code>pdca_ext/</code>
-(#714).</p>
+wyrd carries local patches to <code>src/</code> that <code>copier update</code> overwrites. Milestone 0.61.1
+upstreams the ones proven there since its v0.59.0 render, and step 5 adds <code>pdca_ext/</code> (#714).</p>
 <h2 id="72-test-matrix">7.2 Test matrix</h2>
 <table>
 <thead>
@@ -77,22 +88,45 @@ wyrd carries local patches to <code>src/</code> that <code>copier update</code> 
 <td>Locally and in every instance's CI</td>
 </tr>
 <tr>
-<td>Root template suite (render + <code>copier update</code>)</td>
+<td>Root template suite (render + <code>copier update</code> from the prior release on the same line)</td>
 <td><code>python3 -m tests.run_root_suite</code></td>
 <td><code>.github/workflows/render-check.yml</code></td>
 </tr>
 <tr>
-<td>Docs lint and site link check</td>
-<td><code>lint_docs.py</code>, <code>render_site.py --check</code></td>
+<td>Workflow rules (pinned actions, no persisted credentials, least permissions)</td>
+<td><code>python3 -m unittest tests.test_workflows</code></td>
+<td><code>render-check.yml</code></td>
+</tr>
+<tr>
+<td>Docs lint, site link check, relative links and the ADR index</td>
+<td><code>lint_docs.py</code>, <code>render_site.py --check</code>, <code>.github/docs-check/</code></td>
 <td><code>.github/workflows/docs-check.yml</code></td>
+</tr>
+<tr>
+<td>Frozen design documents are not edited</td>
+<td>—</td>
+<td><code>.github/workflows/docs-immutability.yml</code></td>
 </tr>
 <tr>
 <td>PR has a linked issue</td>
 <td>—</td>
 <td><code>.github/workflows/require-linked-issue.yml</code></td>
 </tr>
+<tr>
+<td>Every commit is signed off</td>
+<td>—</td>
+<td><code>.github/workflows/dco.yml</code></td>
+</tr>
+<tr>
+<td>Stack mode on real GitHub</td>
+<td><code>python3 tools/live/stack_mode_live.py …</code></td>
+<td>By hand, on the private sandbox repository; never in CI</td>
+</tr>
 </tbody>
 </table>
+<p><code>main</code> and the release branches require <code>require-linked-issue</code>, <code>docs-check</code>, <code>dco</code> and
+<code>docs-immutability</code> (<code>.github/required-checks.txt</code>). Scorecard and Dependabot run beside
+them, and new issues are triaged automatically (ADR-0017, proposed).</p>
 <h2 id="73-development-environment">7.3 Development environment</h2>
 <p>Harness changes are made through the pdca-pdca instance: <code>pdca-pdca flow &lt;ids&gt;</code> plans, builds,
 checks and publishes draft PRs against eduralph/pdca-harness. Python 3.11+, <code>git</code>, <code>gh</code>, and

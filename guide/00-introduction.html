@@ -113,6 +113,16 @@ depends on a maintainer remembering to ask for it on any given contribution:</p>
 a model's say-so;</li>
 <li>scope the builder's tools narrowly — it can edit, run tests and push a draft
 PR, but never mark a PR ready or merge it (<a href="/guide/04-do.html">step 04</a>);</li>
+<li>treat the builder as code under review — by default it works in a sandbox and
+writes its results to a staging directory, and a build that leaves gate results or a
+sign-off in the bundle is refused
+(<a href="/guide/04-do.html#where-the-builder-writes-and-what-holds-do-back-issue-976">step 04</a>);</li>
+<li>keep your logins away from the leaves that read untrusted text — the publisher
+starts without the forge and git logins the driver knows to remove
+(<a href="/guide/03-plan.html#stop-discipline">step 03</a>), and a Claude Check leaf's sandboxed
+commands are denied the credential locations its policy names while it re-runs
+the contribution's code; a Codex or Gemini one relies on its own sandbox for
+now (<a href="/guide/05-check.html#the-leaf-sandbox">step 05</a>);</li>
 <li>decorrelate the reviewer from the builder — a different model family, no
 visibility into the builder's notes — so review isn't the same blind spot
 checking itself (<a href="/guide/05-check.html">step 05</a>);</li>
@@ -156,7 +166,7 @@ project-specific parts are yours.</p>
 </tr>
 <tr>
 <td><strong><code>pdca.toml</code> wiring</strong></td>
-<td>One config file binds the driver to your repo's leaves (the per-beat commands) and gates</td>
+<td>One config file binds the driver to your repo's leaves (the model commands the beats run) and gates</td>
 <td><a href="/guide/01-render-and-integrate.html">01</a>, <a href="/guide/09-configuration-reference.html">09</a></td>
 </tr>
 <tr>
@@ -180,8 +190,8 @@ project-specific parts are yours.</p>
 <td><a href="/guide/03-plan.html">03</a></td>
 </tr>
 <tr>
-<td><strong>Headless builder, narrow tools</strong></td>
-<td>The Do leaf can edit and run tests but not open PRs — STOP discipline by capability</td>
+<td><strong>Headless, confined builder</strong></td>
+<td>The Do leaf edits one tree, sandboxed by default, and writes its patch to a staging directory the driver copies from; it can never mark a PR ready or merge it — STOP discipline by capability</td>
 <td><a href="/guide/04-do.html">04</a></td>
 </tr>
 <tr>
@@ -215,6 +225,11 @@ project-specific parts are yours.</p>
 <td><a href="/guide/05-check.html">05</a></td>
 </tr>
 <tr>
+<td><strong>Dependency waves</strong></td>
+<td>A batch builds in waves ordered by the dependencies its briefs declare; <code>wave_mode</code> picks stacked PRs that each carry only what they declare, wave-by-wave merges, or one plain draft PR per fix</td>
+<td><a href="/guide/07-crosscutting.html#waves-in-execution">07</a></td>
+</tr>
+<tr>
 <td><strong>Cross-cycle Act loop</strong></td>
 <td>Periodic review that turns recurring misses into spec/gate/rule deltas</td>
 <td><a href="/guide/06-act.html">06</a></td>
@@ -233,10 +248,12 @@ project-specific parts are yours.</p>
 <li><strong>Bundle</strong> — the folder for one contribution, <code>results/issue_&lt;id&gt;/</code>. All its
 artifacts (brief, patch, gates, SUMMARY) live here; its <strong>state</strong> is derived
 from which of those files exist.</li>
-<li><strong>Beat</strong> — one phase of the cycle: Plan, Do, Check, Act.</li>
-<li><strong>Leaf</strong> — the command a beat runs (e.g. the <code>builder</code> leaf, the <code>reviewer</code>
-leaf). Configured in <code>pdca.toml</code>; may be a real model invocation or an offline
-stub.</li>
+<li><strong>Beat</strong> — one phase of the cycle: Plan, Do, Check, Act. There are exactly
+four; gates, review, sign-off and publish are <em>steps</em> of Check, not beats.</li>
+<li><strong>Leaf</strong> — a point inside a beat where a model runs (e.g. the <code>builder</code> leaf in
+Do, the <code>reviewer</code> leaf in Check). A beat can have several. Each is a command
+configured in <code>pdca.toml</code>, and may be a real model invocation or an offline
+stub. Leaves fill artifacts; the driver decides what happens next.</li>
 <li><strong>Gate</strong> — a deterministic Check command with a pass/fail result. <strong>Gating</strong>
 gates block a sign-off; <strong>advisory</strong> ones only inform.</li>
 <li><strong>Disposition</strong> — the human's §9 verdict: <code>accept</code>, <code>iterate-do</code>,

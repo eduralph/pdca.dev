@@ -102,7 +102,7 @@ Act — without modification; only the Plan-side artifact differs.</p>
 </ul>
 <hr />
 <h2 id="do--patchdiff--the-test--build-notesmd">DO → <code>patch.diff</code> + the test + <code>build-notes.md</code></h2>
-<p>Authored by the <strong>builder</strong> (e.g. Claude Code), production only — implement, nothing else.</p>
+<p>Authored by the <strong>builder</strong> (e.g. Claude Code), production only — implement, nothing else. The builder writes all three into its own output directory, outside the bundle; the driver copies them into the bundle once the builder has exited cleanly (<a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a> §Evidence is owned by the beat that wrote it).</p>
 <ul>
 <li><strong><code>patch.diff</code></strong> — the change. MAY be committed and pushed to a feature/draft branch; MUST NOT be merged. A draft PR against the brief's branch target MAY be opened to let CI exercise the patch.</li>
 <li><strong>the test</strong> — shipped in the same change, at the location the brief named.</li>
@@ -308,6 +308,7 @@ level path, separate from the per-issue bundles. Suggested name:
 </ul>
 <p>The reviewer attempts causal adequacy (correctness step 5) advisory, and may flag NEEDS-HUMAN when the evidence is insufficient. <strong>The human at sign-off is the only real check on causal adequacy</strong> — see <a href="/spec/06-quality-cycle-guidelines.html">06 - Quality Cycle Guidelines</a> C6 (§6 must be empty before sign-off accepts). File-withholding is a useful piece of the mechanism but not the whole answer to &quot;did this fix really work.&quot;</p>
 <p>How this is enforced mechanically by the driver is the subject of <a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a> §Independence is enforced by the orchestrator.</p>
+<p><strong>Ownership, beside independence.</strong> The annotations in the layout below — (you), (builder), (gates), (reviewer), (publisher), (driver) — are enforced, not descriptive: each bundle file has one owner beat, and a file its owner did not write is not evidence. A build after which <code>check-gates.json</code>, <code>check-review.md</code> or <code>SUMMARY.md</code> appeared in the bundle, or <code>brief.md</code> changed, is refused, and the driver puts back what it can. A Claude or Codex builder's sandbox does not grant it the bundle, so it cannot make those writes in the first place; a Gemini builder's does, and there the driver's comparison is what catches them. The files carry no provenance of their own yet (<a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a> §Evidence is owned by the beat that wrote it).</p>
 <hr />
 <h2 id="bundle-layout">Bundle layout</h2>
 <p>Per-cycle (<code>results/issue_&lt;id&gt;/</code>):</p>
@@ -319,6 +320,7 @@ level path, separate from the per-issue bundles. Suggested name:
                          #         brief.md on iterate-to-Plan); only
                          #         present once an iterate fired (see [03 -
                          #         Cycle Automation](03-cycle-automation.md) §Driver skeleton)
+  sizing.json            # DO    — the sizer's verdict, if enabled    (sizer)
   patch.diff             # DO    — the change                        (builder)
   &lt;test file&gt;            # DO    — ships with the patch              (builder)
   build-notes.md         # DO    — rationale, withheld from reviewer (builder)

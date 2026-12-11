@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>9. Build order and roadmap — PDCA Harness</title>
-<meta name="description" content="A strangler migration : each step keeps the suite green, opens with its ADR, and is">
+<meta name="description" content="Work runs on two tracks, and the roadmap is the order of the first one">
 <meta property="og:title" content="9. Build order and roadmap — PDCA Harness">
-<meta property="og:description" content="A strangler migration : each step keeps the suite green, opens with its ADR, and is">
+<meta property="og:description" content="Work runs on two tracks, and the roadmap is the order of the first one">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -48,21 +48,148 @@
     <article class="prose">
 <h1 id="9-build-order-and-roadmap">9. Build order and roadmap</h1>
 <blockquote>
-<p>Living document. Summary of <a href="/design/proposals/accepted/0002-target-architecture.html">proposal 0002</a>
-(target architecture and migration order), which holds the detail. GitHub milestones carry
-the same numbers. Open questions are marked <strong>[OPEN]</strong> inline.</p>
+<p>Living document. What is built next and in what order, read from the GitHub milestones as
+of 2026-12-11. <a href="/design/proposals/accepted/0002-target-architecture.html">Proposal 0002</a> holds the
+target architecture and the detail of each migration step. Open questions are marked
+<strong>[OPEN]</strong> inline.</p>
 </blockquote>
-<h2 id="the-order">The order</h2>
-<p>A strangler migration (ADR-0016): each step keeps the suite green, opens with its ADR, and is
-done only when its exit gate is met.</p>
+<h2 id="91-two-tracks">9.1 Two tracks</h2>
+<p>Work runs on two tracks, and the roadmap is the order of the first one.</p>
+<ul>
+<li><strong>Milestones</strong> carry what instances need next: fixes and features, grouped by theme. They
+ship in number order.</li>
+<li><strong>The migration</strong> to the target architecture is six structural steps (ADR-0016). Each step
+sits in a milestone, opens with its ADR and is done when its exit gate is met.</li>
+</ul>
+<p>The plan of 2026-10-15 opened one migration step with each of 0.61, 0.62, 0.64, 0.67 and
+0.70. That is no longer the plan. 0.61 is now security and evidence provenance, the work the
+#977 chain of 0.60 began, and on 2026-12-08 steps 1 and 2 moved to 0.70, the design release
+(<a href="#94-the-migration">§9.4</a>).</p>
+<h2 id="92-where-060-stands">9.2 Where 0.60 stands</h2>
+<p><code>v0.60.0-rc1</code> is tagged on <code>release/0.60</code>. Milestone 0.60.0 now holds only what blocks the
+final tag; <code>main</code> has moved on to 0.61. What 0.60 changed:</p>
+<ul>
+<li><strong>Stack mode.</strong> The cluster proposal 0002 listed (#625–#630, #653, #654, #671–#673,
+#693–#695) is closed, except #627 and #628, which moved to 0.63 and 0.62. The invariants
+those fixes settled are in
+<a href="/design/architecture/08-crosscutting-concepts.html#88-waves-lanes-and-integration-lines">§8.8</a>.</li>
+<li><strong>The builder as code under review.</strong> The #977 chain closed the hole a builder could use to
+mark its own work checked (<a href="/design/architecture/08-crosscutting-concepts.html#810-security">§8.10</a>).</li>
+<li><strong>Holds instead of stopped runs</strong>, with exit 3 for a run that held something (#693, #926).</li>
+<li><strong><code>wave_mode = &quot;none&quot;</code></strong>, release candidates and release branches, and the design
+documentation itself.</li>
+</ul>
+<p>It opened no migration step. One clause of step 5's exit gate is met all the same: <code>pdca flow</code> exits non-zero when it held a bundle. <code>leaves.py</code> is at 11,470 lines against step 3's
+exit gate of 800, and <code>flow.py</code> at 5,382.</p>
+<h2 id="93-the-milestones">9.3 The milestones</h2>
 <div class="mermaid">
 flowchart LR
-    S1[&quot;1 · Records + renderer&lt;br/&gt;#712 · opens 0.62&quot;]
-    S2[&quot;2 · LeafRunner seam&lt;br/&gt;#711 · opens 0.61&quot;]
-    S3[&quot;3 · Role extraction&lt;br/&gt;#716 · 0.64&quot;]
-    S4[&quot;4 · Pure machine&lt;br/&gt;#713 · 0.70&quot;]
-    S5[&quot;5 · Policies + outcomes&lt;br/&gt;#714 · 0.67&quot;]
-    S6[&quot;6 · Orchestration strategies&lt;br/&gt;#715 · 0.70&quot;]
+    M60[&quot;0.60&lt;br/&gt;release blockers&quot;]
+    M61[&quot;0.61&lt;br/&gt;security and&lt;br/&gt;evidence provenance&quot;]
+    M61x[&quot;0.61.1 – 0.61.6&lt;br/&gt;wyrd upstreaming,&lt;br/&gt;follow-ups&quot;]
+    M62[&quot;0.62&lt;br/&gt;orchestration&quot;]
+    M63[&quot;0.63&lt;br/&gt;run robustness,&lt;br/&gt;setup, guards&quot;]
+    MUX[&quot;0.64 – 0.66&lt;br/&gt;the human side&quot;]
+    M67[&quot;0.67&lt;br/&gt;flow intake&lt;br/&gt;and scope&quot;]
+    M68[&quot;0.68&lt;br/&gt;publish targets,&lt;br/&gt;multi-repo&quot;]
+    M70[&quot;0.70&lt;br/&gt;design release&lt;br/&gt;and migration&quot;]
+    M60 --&gt; M61 --&gt; M61x --&gt; M62 --&gt; M63 --&gt; MUX --&gt; M67 --&gt; M68 --&gt; M70
+</div>
+<table>
+<thead>
+<tr>
+<th>Milestone</th>
+<th>Theme</th>
+<th>What it delivers</th>
+<th>Why it is where it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.60</td>
+<td>Release blockers</td>
+<td>The fixes the candidate needs, tagged as further candidates, then the final tag</td>
+<td>Closes the release</td>
+</tr>
+<tr>
+<td>0.61</td>
+<td>Security and evidence provenance</td>
+<td>Provenance for bundle evidence (#854); the publisher loses its remaining credentials; codex and other non-claude Check leaves are confined (#981, #982); the reviewer's prior-art fetch moves to the driver; the sign-off model cannot write §9 (#710)</td>
+<td>Quality goal 1; risks R1, R10, R11</td>
+</tr>
+<tr>
+<td>0.61.1</td>
+<td>Upstream what wyrd-pdca proved</td>
+<td>Settled-round gates, the round delta for gate rows, concurrent Check leaves, leaf prompts in configurable files, logic-based size advice</td>
+<td>Risk R9</td>
+</tr>
+<tr>
+<td>0.61.2 – 0.61.6</td>
+<td>Follow-ups</td>
+<td>Lane, worktree and family follow-ups; put-back and advisory-leaf hygiene; integrate-refresh follow-ups; §6/§9 record correctness (#607, #606); hand-off, Act frontier and archive hygiene</td>
+<td>Each follows a 0.60 fix</td>
+</tr>
+<tr>
+<td>0.62</td>
+<td>Orchestration</td>
+<td>The base policy for a moving <code>main</code> (#1049, ADR-0023: pin per bundle, catch up at publish and fold); merge-mode remark rounds (#547); flow, merge and integrate bugs</td>
+<td>Risks R12, R13</td>
+</tr>
+<tr>
+<td>0.63</td>
+<td>Run robustness, setup and guards</td>
+<td>Recovery after a crash, a kill or an out-of-memory (#509, #510); enforced drive claims and instance roots; reaping of leftover worktrees, refs and processes; <code>doctor</code> validating the whole instance; <code>driver_guard</code> (#471)</td>
+<td>Quality goal 3; risk R7</td>
+</tr>
+<tr>
+<td>0.64</td>
+<td>Reach the human remotely</td>
+<td>Progress, blocked-on-you and abort notifications over Remote Control</td>
+<td>Quality goal 4</td>
+</tr>
+<tr>
+<td>0.65</td>
+<td>Sign-off UX</td>
+<td>A briefing card, framed §6 questions, closed answer spaces, the publisher continuing in the sign-off session</td>
+<td>Quality goal 4</td>
+</tr>
+<tr>
+<td>0.66</td>
+<td>Planner and interview UX</td>
+<td>The planner interviews the human; <code>/interview</code> and <code>/abandon</code>; Do and Check timers</td>
+<td>Quality goal 4</td>
+</tr>
+<tr>
+<td>0.67</td>
+<td>Flow intake and scope</td>
+<td>Caps on Plan-side intake, <code>flow --only</code> for a named chain, a tolerance band for the size backstop; batch selection and consolidation as Plan leaves (#698)</td>
+<td>Risk R6</td>
+</tr>
+<tr>
+<td>0.68</td>
+<td>Publish targets and multi-repo</td>
+<td>Target checks before the checkout is touched, repo aliases, a configurable PR branch base, per-target trailer and rubric</td>
+<td>Quality goal 5</td>
+</tr>
+<tr>
+<td>0.70</td>
+<td>Design release</td>
+<td>A shared role-prompt structure and output style, Act guidance and metrics (#718); the interactive-leaf sandbox (#551); the bundle-format spec (#712), the LeafRunner seam (#711), splitting <code>leaves.py</code> (#1059), steps 4 and 6</td>
+<td>The migration lands here</td>
+</tr>
+</tbody>
+</table>
+<h2 id="94-the-migration">9.4 The migration</h2>
+<p>A strangler (ADR-0016): each step keeps the suite green, opens with its ADR, and is done only
+when its exit gate is met. The arrows are the dependencies between steps.</p>
+<div class="mermaid">
+flowchart LR
+    S1[&quot;1 · Records + renderer&lt;br/&gt;#712&quot;]
+    S2[&quot;2 · LeafRunner seam&lt;br/&gt;#711&quot;]
+    S3[&quot;3 · Role extraction&lt;br/&gt;#716&quot;]
+    S4[&quot;4 · Pure machine&lt;br/&gt;#713&quot;]
+    S5[&quot;5 · Policies + outcomes&lt;br/&gt;#714&quot;]
+    S6[&quot;6 · Orchestration strategies&lt;br/&gt;#715&quot;]
     S2 --&gt; S3
     S1 --&gt; S4
     S1 --&gt; S5
@@ -74,6 +201,7 @@ flowchart LR
 <tr>
 <th>Step</th>
 <th>Issue</th>
+<th>Milestone</th>
 <th>ADR</th>
 <th>Exit gate</th>
 </tr>
@@ -82,57 +210,83 @@ flowchart LR
 <tr>
 <td>1 Records + renderer (bundle-format spec first)</td>
 <td>#712</td>
+<td>0.70</td>
 <td>0009</td>
 <td>No <code>_section_span</code>, <code>_OUTCOME_RE</code>, <code>_needs_human_rows</code> or <code>_FIELD_RE</code> call in the accept path.</td>
 </tr>
 <tr>
 <td>2 LeafRunner seam (budgets, token ledger)</td>
 <td>#711</td>
+<td>0.70</td>
 <td>0010</td>
 <td><code>leaves.py</code> has no direct <code>subprocess</code> use; every attempt has a token row.</td>
 </tr>
 <tr>
 <td>3 Role extraction</td>
 <td>#716</td>
+<td>0.64 <strong>[OPEN]</strong></td>
 <td>0011</td>
 <td><code>leaves.py</code> under 800 lines; reviewer verdicts arrive as schema-validated JSON.</td>
 </tr>
 <tr>
 <td>4 Pure machine</td>
 <td>#713</td>
+<td>0.70</td>
 <td>0012</td>
 <td><code>flow.flow</code> deleted; <code>_drive_and_act</code> under 120 lines.</td>
 </tr>
 <tr>
 <td>5 Policies + outcomes</td>
 <td>#714</td>
+<td>0.67 <strong>[OPEN]</strong></td>
 <td>0013, 0014</td>
 <td>wyrd's local patches expressible as <code>pdca_ext/</code> policies; <code>pdca flow</code> exits non-zero on a held or failed bundle.</td>
 </tr>
 <tr>
 <td>6 Orchestration strategies</td>
 <td>#715</td>
+<td>0.70</td>
 <td>0015</td>
 <td>Every open stack-mode issue closed by an invariant or reproduced by a generated case.</td>
 </tr>
 </tbody>
 </table>
-<p>Milestones: finish 0.60 (stack-mode fixes) → 0.61 opens with step 2 → 0.62 opens with step 1
-→ 0.63 → step 3 in 0.64, before the interactive-leaf work of 0.65 → step 5 in 0.67 → steps 4
-and 6 in 0.70.</p>
-<h2 id="where-to-start-contributing">Where to start contributing</h2>
+<p>No step has opened; ADRs 0009–0015 are still planned.</p>
+<p><strong>[OPEN]</strong> Steps 3 and 5 still carry their milestones of 2026-10-15. Step 3 needs step 2,
+and step 5 needs steps 1 and 4, all of which are now on 0.70, so neither can open where its
+issue sits. #716 and #714 need a milestone at or after 0.70; which one is not decided.
+ADR-0016 still names the October milestones; the strangler decision in it stands.</p>
+<p>Proposal 0002 tied each milestone to a step and said what that asked of the milestone's
+work. Two of those still hold at their new places, and two no longer can:</p>
 <ul>
-<li>The 0.61 bugs, starting with #710 (sign-off can write §9).</li>
-<li>#711 (step 2) and #717 (compute or drop <code>Confidence</code>) are self-contained.</li>
-<li>Read ADR-0003 to ADR-0006 before touching the accept path.</li>
+<li>Each stack-mode fix writes its invariant down; they are the input to step 6
+(<a href="/design/architecture/08-crosscutting-concepts.html#88-waves-lanes-and-integration-lines">§8.8</a>, and 0.62 adds
+to them).</li>
+<li>Crash-resume and signal deaths (#509, #510, now 0.63) are the first cut of the typed
+outcomes of step 5.</li>
+<li><strong>[OPEN]</strong> The interactive-leaf work of 0.64–0.66 was to follow step 3, as changes to a
+role's folder. It now comes first, as edits to <code>leaves.py</code> that step 3 extracts later.</li>
+<li><strong>[OPEN]</strong> The caps and size-signal tuning of 0.67 were to be <code>Policy</code> instances. The
+protocol is step 5, which no longer precedes them.</li>
 </ul>
-<h2 id="later">Later</h2>
+<h2 id="95-where-to-start-contributing">9.5 Where to start contributing</h2>
+<ul>
+<li>The 0.61 issues, starting with #710 (sign-off can write §9) and #854 (evidence provenance).</li>
+<li>The follow-ups in 0.61.2 – 0.61.6: each names the 0.60 fix it follows.</li>
+<li>#717 (compute or drop <code>Confidence</code>) is self-contained.</li>
+<li>Read ADR-0003 to ADR-0006 before touching the accept path, and
+<a href="/guide/04-do.html#where-the-builder-writes-and-what-holds-do-back-issue-976"><code>docs/04-do.md</code></a>
+before touching what a builder may write.</li>
+</ul>
+<h2 id="96-later">9.6 Later</h2>
 <ul>
 <li>A &quot;lite&quot; profile (brief, gates, red/green, one cross-vendor review, draft PR) for small
 projects — proposal 0001, improvement 9; not needed yet.</li>
-<li>Eval-gated prompt changes — improvement 7; waits for the token ledger.</li>
-<li>Batch selection and consolidation as Plan-beat leaves — #698 (#699–#701), built behind the
-step-2 runner.</li>
+<li>Eval-gated prompt changes — improvement 7; waits for the token ledger of step 2.</li>
+<li>The bug track (ADR-0020, ADR-0021, spec bug-record/v1) and flight claims across hosts
+(ADR-0022), all proposed and on no milestone yet.</li>
+<li>Disposable job VMs and a least-privilege identity per agent (proposals 0005 and 0006,
+drafts).</li>
 </ul>
 
     </article>

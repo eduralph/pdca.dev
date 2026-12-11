@@ -48,8 +48,8 @@
     <article class="prose">
 <h1 id="6-runtime-view">6. Runtime view</h1>
 <blockquote>
-<p>Living document. How the components work together on the important paths. Open questions are
-marked <strong>[OPEN]</strong> inline.</p>
+<p>Living document. How the components work together on the important paths, as of <code>main</code> @
+<code>ff0cedb</code>. Open questions are marked <strong>[OPEN]</strong> inline.</p>
 </blockquote>
 <h2 id="61-the-main-path-one-bundle">6.1 The main path: one bundle</h2>
 <p>State is derived from files (ADR-0003); the shaded states are where the driver stops for a
@@ -60,7 +60,7 @@ stateDiagram-v2
     classDef human fill:#f3e3b5,stroke:#8a6d1d
     [*] --&gt; UNPLANNED
     UNPLANNED --&gt; PLANNED: planner session writes brief.md
-    PLANNED --&gt; BUILT: builder writes patch.diff + test (or close-disposition)
+    PLANNED --&gt; BUILT: driver copies in patch.diff + test (or close-disposition)
     BUILT --&gt; CHECKED: gates → check-gates.json, reviewer → check-review.md
     CHECKED --&gt; AWAITING_SIGNOFF: assemble SUMMARY.md
     AWAITING_SIGNOFF --&gt; COMPLETE: accept / merged-wider (C6 guard)
@@ -78,18 +78,69 @@ stateDiagram-v2
 <p>On accept, the publisher leaf drafts the commit message and PR description and the driver
 opens a <strong>draft</strong> PR. Act runs when its cadence is due, over frozen bundles.</p>
 <h2 id="62-other-important-paths">6.2 Other important paths</h2>
+<p><strong>One Do (<code>leaves.do_build</code>).</strong> The builder is never trusted with the bundle.</p>
+<ol>
+<li>The pre-dispatch guards run: the dependency guard, and with <code>size_guard</code> on the sizer,
+which may leave only <code>sizing.json</code> behind (#918).</li>
+<li>Do does not start while a file only Check or sign-off writes is in the bundle. Files that
+survive an iterate on purpose (<code>commit-msg.txt</code>, <code>pr-description.md</code>, the driver's
+ledgers) do not hold it; the builder still may not change them. It also
+refuses a brief with no <code>Repo + branch target</code>: there is no tree to build in (#1029).</li>
+<li>The driver lists the bundle, keeps the bytes of every file another beat owns, checks the
+lane's git metadata and creates an output directory in <code>&lt;instance&gt;.pdca-do/</code>.</li>
+<li>The builder runs confined (<a href="/design/architecture/08-crosscutting-concepts.html#810-security">§8.10</a>) and writes
+<code>patch.diff</code>, the test and <code>build-notes.md</code> into that directory.</li>
+<li>Once it stops, however it stopped, the driver compares the bundle with its listing. An
+input that changed or went is put back (#920); a planted Check or sign-off file holds
+every later Do; an unconfined build that changed another bundle is refused (#1038).</li>
+<li>Only then are Do's files copied in, <code>patch.diff</code> last, and the bundle reads <code>BUILT</code>.</li>
+</ol>
+<p><strong>One publish.</strong> The publisher leaf works on a copy of the target that has no remote, with
+the forge and git logins the driver knows of removed from its environment (#931, #932). It writes
+<code>commit-msg.txt</code> and <code>pr-description.md</code>; the T4 contribution check judges them; the driver
+then cuts the branch, pushes it and opens the draft PR.</p>
 <p><strong>A batch (<code>pdca flow &lt;id&gt; …</code>).</strong> Unplanned ids share one planner session. The driver levels
 the bundles into waves by their <code>Depends on</code> / <code>Conflicts with</code> edges (<code>waves.py</code>), runs each
-wave across lanes in per-bundle worktrees, and stops at sign-off cheapest-first. In stack mode
-each accepted wave is folded onto an integration line <code>pdca-integration/&lt;base&gt;-r&lt;key&gt;</code>
-(<code>integrate.py</code>) and later waves are cut from it; a finished prerequisite from an earlier run
-is carried onto the line before wave 0 (<code>flow._carry_finished</code>). In merge mode accepted PRs are
-merged in wave order instead (<code>merge.py</code>), when the configuration allows it.</p>
-<p><strong>A held bundle.</strong> A bundle whose prerequisite is not on its line, not pushed, or in conflict
-is held, named on one stderr line with the way out, and the run continues. <strong>[OPEN]</strong> the run
-still exits 0 when it holds a bundle (#693).</p>
+wave across lanes in per-bundle worktrees, and stops at sign-off cheapest-first. What a later
+wave is built on depends on <code>[driver].wave_mode</code>:</p>
+<ul>
+<li><strong><code>stack</code></strong> (default). Each accepted wave is folded onto the run's integration line
+<code>pdca-integration/&lt;base&gt;-r&lt;key&gt;</code> (<code>integrate.fold</code>). A later-wave bundle is not built on
+that line. Before each wave the driver works out what the bundle declares, directly or
+through other bundles (<code>flow._base_plans</code>, <code>flow.py:2024</code>): its <code>Depends on</code> and in-batch
+<code>Depends on (merged)</code> prerequisites, plus an earlier-wave <code>Conflicts with</code> partner. It
+then builds a base holding the fetched target base and exactly those branches
+(<code>integrate.build_bundle_base</code>, <code>integrate.py:1178</code>), on the branch <code>&lt;line&gt;-b&lt;id&gt;</code>. A
+bundle that declares nothing is built on the real base. A bundle that reaches a <em>seam</em>
+keeps the line: a prerequisite carried from an earlier run, an <code>Onto branch</code> member, a
+legacy <code>Stacks on</code> bundle. Every PR opens against the real base. A finished prerequisite
+from an earlier run is carried onto the line before wave 0 (<code>flow._carry_finished</code>), and a
+line a re-run continues is first brought up to date with the base (#893).</li>
+<li><strong><code>merge</code></strong>. Accepted PRs of a non-final wave are readied and merged in wave order
+(<code>merge.py</code>), each only into its bundle's own target base. By default (<code>merge_requires = &quot;all&quot;</code>) a PR
+merges only on a complete green check rollup; <code>&quot;required&quot;</code> reads no rollup and leaves the
+decision to the host's branch protection. The final wave stays a draft.</li>
+<li><strong><code>none</code></strong>. Waves only order the builds. Each accepted fix gets a plain draft PR off the
+real base (an <code>Onto branch</code> fix still lands on its existing PR), with no line and nothing
+readied or merged; a dependent is held until its
+prerequisite has merged (#927, #844).</li>
+</ul>
+<p><strong>A held bundle.</strong> One bundle's problem no longer stops the run. A bundle is held, named on
+one stderr line with the cause and the way out, and the run continues, when its prerequisite
+is not on its line, pushed no branch or moved past its judged head; when its own base cannot
+be built; when it clashes with earlier-wave work or with a bundle of its own wave; or when
+its accepted patch reached no PR. A same-wave conflict is found at accept, before either PR
+is opened (#782); that check runs only for a stack-mode wave that will fold, so not for the
+final wave, in merge mode, in a dry run or under a standalone <code>pdca signoff --accept</code>. A run
+that held a bundle, accepted or not yet built, exits 3; a bundle that failed exits 1, which
+wins over 3 (#693, #926).</p>
+<p><strong>A stopped run.</strong> The run still stops when going on would build on work nobody reviewed: a
+fold whose base or bundle branch would undo work on the line (#623, #673), a carried branch
+rewritten mid-run (#685, #695), or a broken shared integration worktree.</p>
 <p><strong>An interrupted run.</strong> Running the same command again resumes every bundle from its files.
-Per-bundle claims (<code>drive_claim.py</code>) stop two runs driving the same bundle.</p>
+Per-bundle claims (<code>drive_claim.py</code>) stop two runs on one host driving the same bundle.
+<strong>[OPEN]</strong> two hosts are not kept apart yet; ADR-0022 (proposed) puts the claim in the
+instance repository.</p>
 <p><strong>Auto-iterate.</strong> When Check finds implementation-level problems only, the driver may record
 <code>iterate-do</code> itself, up to <code>max_auto_iters</code>; findings that need a person are deferred to the
 hand-over, never ticked.</p>

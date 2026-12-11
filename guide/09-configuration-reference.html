@@ -174,7 +174,7 @@ command exits 2 (<a href="/guide/11-troubleshooting.html">11</a>).</li>
 <tr>
 <td><code>wave_mode</code></td>
 <td><code>&quot;stack&quot;</code></td>
-<td>How a wave's accepted work reaches the next wave's base: <code>&quot;stack&quot;</code> folds PR branches onto a run-scoped integration line, push-only and fork-safe; <code>&quot;merge&quot;</code> has the driver merge each non-final wave's PRs (own-repo only, needs merge rights); <code>&quot;none&quot;</code> carries nothing — each bundle gets a draft PR against its own target base, no line is pushed, nothing is merged, and a bundle the run would build may declare no <code>Depends on</code> / <code>Depends on (merged)</code> / <code>Stacks on</code> edge.</td>
+<td>How a wave's accepted work reaches the next wave's base: <code>&quot;stack&quot;</code> folds PR branches onto a run-scoped integration line, push-only and fork-safe; <code>&quot;merge&quot;</code> has the driver merge each non-final wave's PRs (own-repo only, needs merge rights); <code>&quot;none&quot;</code> carries nothing — each bundle gets a draft PR against its own target base, no line is pushed, nothing is merged, and a bundle that declares <code>Depends on</code> / <code>Depends on (merged)</code> / <code>Stacks on</code> is held before it is built (exit 3) until its prerequisite's PR has merged into its own target base. A finished prerequisite that ships nothing (a close or no-fix) holds nobody, and a dry run (<code>--no-publish</code>, or a stub publisher) checks no PR, so it builds a dependent once its prerequisite is COMPLETE, merged or not; a dependent accepted on such a run is not checked for the merge again (#1026). Waiting helps only for a merge that is pending: a prerequisite with no PR on record, or one whose PR state cannot be read, fails the run (exit 1), and an edge that can never land on the dependent's base is refused before any build (exit 2): the prerequisite targets another repo or branch or declares <code>Onto branch</code>, or the dependent itself declares <code>Onto branch</code> while its prerequisite has work to land. A bundle that declares <code>Onto branch</code> and no dependency edge still commits onto that existing PR's branch, as under <code>&quot;stack&quot;</code>, and opens no PR of its own.</td>
 </tr>
 <tr>
 <td><code>merge_method</code></td>
@@ -447,7 +447,9 @@ runners) go in INTEGRATION §2, §5 and §8, not in that file.</p>
 <h2 id="leaves"><code>[leaves.*]</code></h2>
 <p>One table per leaf: <code>builder</code>, <code>reviewer</code> (headless); <code>planner</code>, <code>signoff</code>,
 <code>publisher</code>, <code>act</code>, <code>splitter</code> (interactive); <code>sizer</code> (headless, <code>stub</code> by
-default). Keys every leaf table takes:</p>
+default). By beat: the planner, the splitter and the plan advisories run in
+Plan; the sizer and the builder in Do; the reviewer, the advisories, the
+sign-off and the publisher in Check; <code>act</code> in Act. Keys every leaf table takes:</p>
 <table>
 <thead>
 <tr>
@@ -474,7 +476,7 @@ default). Keys every leaf table takes:</p>
 </tr>
 <tr>
 <td><code>argv</code></td>
-<td>The whole command. A flag with an optional value (<code>--remote-control</code>) must not sit last: the driver appends the seed prompt after it (<a href="/guide/01-render-and-integrate.html#the-leaves--one-command-per-beat">01</a>).</td>
+<td>The whole command. A flag with an optional value (<code>--remote-control</code>) must not sit last: the driver appends the seed prompt after it (<a href="/guide/01-render-and-integrate.html#the-leaves--one-command-per-model-step">01</a>).</td>
 </tr>
 <tr>
 <td><code>model</code>, <code>effort</code></td>

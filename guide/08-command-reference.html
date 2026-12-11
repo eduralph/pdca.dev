@@ -239,7 +239,12 @@ sees a COMPLETE one.</p>
 (<code>AWAITING_SIGNOFF</code>, <code>COMPLETE</code>, …): Do, gates, reviewer, assembly, STOP. It
 never advances an <code>UNPLANNED</code> bundle — there is nothing to do without a brief —
 and it runs no Plan, sign-off, publish or Act. This is the L2 rung of the
-maturity ladder; <code>flow</code> wraps it. Covered in: <a href="/guide/02-rehearse-offline.html">02</a>.</p>
+maturity ladder; <code>flow</code> wraps it. At <code>AWAITING_SIGNOFF</code> it also settles gate
+rows a <code>flow</code> run left <code>pending</code> (<code>rounds = &quot;settled&quot;</code>), or re-assembles SUMMARY
+after a <code>pdca gates</code> run re-ran them, under the bundle's drive claim, and exits
+non-zero while they are unsettled, while a live run holds that claim, or when
+<code>patch.diff</code> is no longer the snapshot the rows ran on
+(<a href="/guide/05-check.html#settled-rows">05</a>). Covered in: <a href="/guide/02-rehearse-offline.html">02</a>.</p>
 <h3 id="pdca-init-issue--seed-a-bundle-from-a-brief-you-already-wrote"><code>pdca init-issue</code> — seed a bundle from a brief you already wrote</h3>
 <pre><code>usage: pdca init-issue [-h] [--from-brief FROM_BRIEF] issue_id
 </code></pre>
@@ -395,14 +400,19 @@ inside the Plan session. Covered in: <a href="/guide/07-crosscutting.html#the-sp
 <pre><code>usage: pdca gates [-h] [--working-tree] [--promotions] [issue_id]
 </code></pre>
 <p>The same code the driver and CI call. With an id, that bundle's full gate set
-is run and printed, nothing recorded. <code>--working-tree</code> runs the repo-scoped
-rows only — the CI merge re-gate. <code>--promotions</code> lists the advisory rows that
-have passed in their <code>promote_after</code> most recent frozen cycles and so have
-earned promotion to gating (you flip <code>gating = true</code> yourself). The exit code
-is the gating overall's: 0 on <code>pass</code>, 1 on <code>fail</code>, and 77 on <code>unverifiable</code>,
+is run, printed and written to its <code>check-gates.json</code>, never to SUMMARY.
+<code>--working-tree</code> runs the repo-scoped rows only — the CI merge re-gate.
+<code>--promotions</code> lists the advisory rows that have passed in their
+<code>promote_after</code> most recent frozen cycles and so have earned promotion to
+gating (you flip <code>gating = true</code> yourself). The exit code is the gating
+overall's: 0 on <code>pass</code>, 1 on <code>fail</code>, and 77 on <code>unverifiable</code>,
 when no gating row failed but one could not reach a verdict (a timeout, a
 missing tool, a declared <code>PDCA-UNVERIFIABLE</code>). That is not a green exit, so a
-CI step running <code>--working-tree</code> goes red on it too. Covered in: <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">01</a>,
+CI step running <code>--working-tree</code> goes red on it too. After a Check round that
+deferred a <code>rounds = &quot;settled&quot;</code> row, a run on that bundle keeps the round's pin
+and cannot clear a refusal: accept waits for <code>pdca run &lt;id&gt;</code> to re-assemble
+SUMMARY from the rows it re-ran, and rows re-run on other bytes leave it refused
+until iterate-do (<a href="/guide/05-check.html#settled-rows">05</a>). Covered in: <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">01</a>,
 <a href="/guide/05-check.html#the-gates-run-automatically">05</a>.</p>
 <h3 id="pdca-registry-check--a-manifest-line-must-point-at-a-touched-path"><code>pdca registry-check</code> — a manifest line must point at a touched path</h3>
 <pre><code>usage: pdca registry-check [-h] [issue_id]
@@ -701,7 +711,10 @@ scripts can read them.</p>
 </table>
 <p>The three base variables form a ladder the per-fix red→green row resolves in
 that order; Wyrd's <code>run-verify.sh</code> in <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">step 01</a>
-reads them exactly so. Every <code>pdca.toml</code> key those commands read is in the
+reads them exactly so. Each holds a <code>&lt;remote&gt;/&lt;branch&gt;</code> ref, except in a Check
+round that defers a <code>rounds = &quot;settled&quot;</code> row, where it holds the commit id that
+ref resolved to (<a href="/guide/05-check.html#settled-rows">05</a>): use the value as it is. Every
+<code>pdca.toml</code> key those commands read is in the
 <a href="/guide/09-configuration-reference.html">configuration reference</a>.</p>
 <p>← <a href="/guide/07-crosscutting.html">07 Cross-cutting</a> · <a href="/guide/">Index</a> · next: <a href="/guide/09-configuration-reference.html">09 Configuration reference →</a></p>
 

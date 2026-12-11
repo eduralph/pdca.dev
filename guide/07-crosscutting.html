@@ -615,7 +615,10 @@ printed it.</p>
 gap in that: a CSV batch's Plan session runs <strong>before</strong> the batch claims
 anything, so the planner in it — or a <code>pdca split --accept</code> it runs — can still
 rewrite the brief of, or split, a bundle another live run holds. Single-step
-verbs (<code>pdca run</code>, <code>signoff</code>, <code>publish</code>) take no claim either.</p>
+verbs (<code>pdca run</code>, <code>signoff</code>, <code>publish</code>) take no claim either, with one exception:
+<code>pdca run</code> takes the claim, without waiting, before it settles a round's <code>pending</code>
+gate rows (<code>rounds = &quot;settled&quot;</code>, <a href="/guide/05-check.html">docs 05</a>), and settles nothing while
+a live run holds it.</p>
 <p>Each cycle's Do+Check runs in a dedicated git worktree off the target's base
 (<code>[driver].worktree</code>, default <code>true</code>) so the primary checkout is never mutated
 in place — exposed as <code>$PDCA_WORKTREE</code>, and gate commands should target that,

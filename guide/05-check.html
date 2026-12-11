@@ -125,7 +125,7 @@ fail, and becomes a NEEDS-HUMAN item below. Hold on to that row; it turns out to
 be the most instructive line on this page.</p>
 <p>You can also run the gate set standalone, the same code the driver and CI both
 call:</p>
-<pre><code class="language-bash">pdca gates 779                  # this bundle's gates, printed, nothing recorded
+<pre><code class="language-bash">pdca gates 779                  # this bundle's gates, printed; SUMMARY untouched
 pdca gates --working-tree       # repo-scoped gates only — the CI merge re-gate
 pdca gates --promotions         # advisory checks clean for their promote_after cycles
 </code></pre>
@@ -607,6 +607,61 @@ project with <code>[gates] confirm_gating_fail = false</code>, or for one row wi
 for a model-backed row, where a second run is a fresh sample rather than a
 re-check. Wyrd's <code>T4-batch-review</code> row carries exactly that <code>confirm_fail = false</code>, since its three passes are model runs.</li>
 </ul>
+<h4 id="settled-rows">Settled rows</h4>
+<p>A slow row whose verdict cannot change what the auto-iterate loop does next can
+declare <code>rounds = &quot;settled&quot;</code> (issue #1040; the default is <code>&quot;every&quot;</code>, and no
+shipped row opts in). In a <code>pdca flow</code> wave with auto-iterate on, Check then
+runs in two passes. <strong>Pass A</strong>, every round, does not run the row: it is
+recorded <code>pending</code> with its reason, and shown to the reviewer and to you as
+not run by design. A gating <code>pending</code> row rolls <code>Overall (gating)</code> up as
+<code>unverifiable</code>, never <code>pass</code>, and a round the loop rebuilds archives it with the
+attempt. <strong>Pass B</strong> runs it once, on the round that stops for you, before the
+wave offers you the bundle; then SUMMARY is re-assembled and auto-iterate
+decides once more (a gating settled <code>fail</code> is implementation work like any
+other). <code>pdca run</code>, <code>pdca gates</code> and a wave with auto-iterate off run every row
+on every round.</p>
+<p>Both passes run on one <strong>pinned</strong> tree. Pass A copies <code>patch.diff</code> to
+<code>check-settle.patch</code> and builds the round's tree from that copy; with a lane it
+records the base commit the tree was built on, and Pass B rebuilds from that
+commit and that copy without reading a ref, so a base that moves between the
+passes changes nothing. Every per-fix verifier row (<code>verifies_base</code>) of that
+round, the every-round C4 row included, is handed in both passes the commit its
+base ref resolved to — a commit id, not a <code>&lt;remote&gt;/&lt;branch&gt;</code> ref. A verify
+script that resets to the value as it is takes either; one that parses a remote
+or a branch out of it needs updating before its instance opts a row in. A base
+ref that does not resolve is passed on as before, and the pin does not cover it.
+With no patched tree (<code>[driver].worktree = false</code>, or a target that is not a git
+checkout) both passes run in the primary checkout, as every round does there,
+and only the snapshot is pinned.</p>
+<p>A row reads <code>$PDCA_BUNDLE/patch.diff</code> itself (a verifier re-applies it), so
+both passes are also held to the bytes the round recorded: each checks that
+neither <code>patch.diff</code> nor the snapshot was written while its rows ran. A write
+that puts the same bytes back counts, since a row may have read the others in
+between; each file's inode, size and timestamps are compared, not just its
+bytes at either end. If one was written during Pass A, the round attests no one
+patch, and only a new Check (iterate-do) clears that. Pass B runs nothing while
+<code>patch.diff</code> is not the snapshot, and discards its results if either file is
+written while they run; the rows stay <code>pending</code>. It rebuilds a lane only from a
+snapshot that still holds the recorded bytes, and otherwise fails closed, as for
+any tree it cannot rebuild. A <code>pdca gates</code> run afterwards cannot clear a refusal.
+It writes <code>check-gates.json</code> but not SUMMARY, so on a bundle awaiting sign-off it
+first writes <code>check-settle.inprogress</code>: accept is refused until <code>pdca run &lt;id&gt;</code>,
+or the wave before it offers you the bundle, re-assembles SUMMARY from the rows
+it ran. It keeps the round's pin; if its rows ran on other bytes, accept stays
+refused until iterate-do, even once the snapshot is copied back. Accept is
+refused the same way while the snapshot outlives the pin, in a record that lost
+it or that cannot be read.</p>
+<p>SUMMARY is not final until Pass B has run: an edit you make to it meanwhile is
+overwritten by the re-assembly, as any Check re-assembly overwrites one. The
+review ran in Pass A, before the settled rows, and is not re-run; when one of
+them is not green, §5 says that the review did not see it. Accept is refused on
+both accept paths, whatever §6 says, while a row is <code>pending</code>, while
+<code>check-settle.inprogress</code> (SUMMARY not yet re-assembled from the rows on
+record) exists, or when <code>patch.diff</code> is no longer the snapshot the rows ran
+on — copy <code>check-settle.patch</code> back, or iterate-do. A <code>pending</code> row a run left
+behind is settled by <code>pdca run &lt;id&gt;</code>, which takes the bundle's drive claim
+first and settles nothing while a live run holds it, or while <code>patch.diff</code> is
+not the snapshot.</p>
 <h3 id="reviewer--the-decorrelated-second-opinion">Reviewer — the decorrelated second opinion</h3>
 <p>The <code>reviewer</code> leaf runs against <code>{patch.diff, test, brief.md, check-gates.json}</code> — <strong>not</strong> <code>build-notes.md</code> (<a href="/guide/04-do.html">step 04</a> explained
 why). It re-runs the asserted evidence (stash → confirm red, unstash → confirm

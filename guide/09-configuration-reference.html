@@ -717,6 +717,10 @@ A Check leaf the harness confines ignores its table, with a note on stderr
 <td>This row's wall clock; <code>0</code> opts out of the default.</td>
 </tr>
 <tr>
+<td><code>rounds</code></td>
+<td><code>&quot;every&quot;</code> (default) runs the row on every Check round. <code>&quot;settled&quot;</code> lets a <code>pdca flow</code> wave that auto-iterates skip it on each round the loop may rebuild (recorded <code>pending</code>), and run it once, on the round that stops for you, on that round's pinned tree (<a href="/guide/05-check.html#settled-rows">05</a>). Any other value, or a <code>&quot;settled&quot;</code> row whose <code>id</code> is empty or shared, runs every round, with a warning.</td>
+</tr>
+<tr>
 <td><code>promote_after</code></td>
 <td><code>N</code> passing frozen cycles earn the row a listing in <code>gates --promotions</code>.</td>
 </tr>

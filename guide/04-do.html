@@ -973,8 +973,9 @@ That includes Do's own files, unlike for the builder: one that cannot be read be
 pass and after it would look unchanged, however the pass changed it.</p>
 <p><strong>What this does not cover yet.</strong> These checks guard only the bundle being built, only up
 to the moment the builder stops (and before each retry), and only as far as the driver can
-still read and change that bundle. They do not confine the builder (#977 does), and they
-do not look at any other bundle.</p>
+still read and change that bundle. They do not confine the builder (#977 does). Other
+bundles are only compared, for a builder that runs unconfined, and never put back (#1038,
+below).</p>
 <p>#977 lands in four parts. The first (#1029) closes the in-place fallback for every family
 but claude: with no worktree, no codex, gemini or generic builder runs at the instance root
 any more — each runs in the target checkout instead — and an isolation failure never falls
@@ -993,34 +994,128 @@ from its argv and holds it on in its environment
 reads what an operator's <code>--include-directories</code> widens. Until that has landed, count a
 builder as confined only when its sandbox is on:</p>
 <ul>
-<li>An unconfined builder can still write into the bundle. The checks above are the guard.</li>
-<li>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
-accepted <code>SUMMARY.md</code>) into ANOTHER bundle, or change the files there. That bundle then
-reads <code>COMPLETE</code> and is never built again, so its own checks never run. #977 closes this
-for a confined builder; the unconfined cases are #1038's.</li>
-<li>A process the builder leaves running can plant or change a file after the last check.</li>
-<li>If the driver itself is killed (<code>kill -9</code>) after the builder planted or changed files,
+<li>
+<p>An unconfined builder can still write into the bundle. The checks above are the guard.</p>
+</li>
+<li>
+<p>An unconfined builder can write a forged set (a <code>patch.diff</code>, <code>check-gates.json</code>, an
+accepted <code>SUMMARY.md</code>) into ANOTHER bundle, or change the files there. That bundle would
+then read <code>COMPLETE</code> and never be built again, so its own checks would never run. #977
+keeps a confined builder out, and its Do walks nothing. For an unconfined one, the
+driver now notices (#1038). Just before launch it records every entry under the bundle
+root outside the bundle being built: the active bundles, the archived ones under
+<code>completed/</code>, and any other file there. It records identities only (device, inode,
+type, size, mtime and ctime), never contents. A symbolic link is recorded together with
+the file it leads to, because a bundle's files are read through it: a file written
+through a link is seen too. Nothing past a link is walked. Once the builder stops, and
+before each retry, it compares them again, however the builder ended. Anything made,
+changed, moved, archived or replaced by a link there, at any depth and under any name
+(<code>plan-advisory-cleared.json</code>, <code>notes.json</code> and <code>auto-iterate.json</code> included), refuses
+the Do. So does a file written through a link. One stderr line per bundle names it and
+says its state must not be trusted. A builder that failed or raised still has those
+lines printed, and its own error goes on as before.</p>
+</li>
+<li>
+<p>What the driver cannot read whole is never taken for unchanged. Before launch, anything
+under the bundle root that cannot be read refuses the Do, and the builder is not
+started:</p>
+<ul>
+<li>the root itself;</li>
+<li>a listing an error cuts short, a disk error or a &quot;no such file&quot; for a directory that
+still stands;</li>
+<li>a directory that can be searched but not listed. A file in such a directory can be
+changed by its name unseen, so make the directory listable;</li>
+<li>a directory whose search is refused though its mode allows it (an access list, a
+security module). What is in it may still be open to the builder, so it is never
+taken for a closed directory (below);</li>
+<li>a link that leads where nothing can be read;</li>
+<li>a symbolic link to a directory, a linked <code>completed/</code> included. Nothing under it is
+walked, so put the directory itself there (a bind mount keeps it where it lies).</li>
+</ul>
+<p>So does a bundle root that does not stand, or that the bundle being built does not lie
+under. The root is the path as configured, read as the kernel reads it, a <code>..</code> after a
+link included.</p>
+</li>
+<li>
+<p>That record is held to the tree it reads, as the check below is. When another run
+writes, archives or moves something there while the record is taken, the record is
+taken again, up to three times. Only a root that changes on every try refuses the Do,
+with the same advice to run unconfined builders serially. So a write made before the
+record is never laid at the builder's door; one made after it is reported like the
+builder's own (below).</p>
+</li>
+<li>
+<p>Afterwards, the walk is held to the tree it found. Each step of the way to the bundle
+root must stand as it did at launch, before the walk and again once it is done. Each
+directory must still be the one found there when the walk looks into it, and must read
+the same once what is in it has been read. Once the walk has read everything, it reads
+the root and every entry again, and each must still read as the walk found it. So a
+change made while the walk runs, in a part it has already read (a note made in a bundle,
+a file rewritten in place, a file written through a link), is caught too: what is
+compared with launch is the tree as it stood when the walk ended. A listing cut short is
+never taken for all of it, nor its directory for gone. A bundle root that cannot be
+walked, that no longer stands as it did at launch, or in which anything moves or changes
+while it is walked is named as not checked, and the Do is refused too. A change made
+after the walk ended can go unseen, as the gaps below say.</p>
+</li>
+<li>
+<p>A directory closed to this user, one whose mode gives this user no search (<code>chmod 000</code>,
+<code>chmod 644</code>), blocks nothing while it stays the same: no one running as this user
+reaches anything in it without a chmod first, and that changes its ctime. Once it
+changes, it is named. A builder that can override file modes (root, or root in a user
+namespace of its own where the host allows one) can still rewrite a file inside it
+unseen.</p>
+</li>
+<li>
+<p>Nothing is undone or written in another bundle, so a forged one can still read
+<code>COMPLETE</code>. Check each bundle named that way by hand before you trust it or re-run. Look
+at what each named path is, a link included, not only at the state the bundle reads.</p>
+</li>
+<li>
+<p>Any run that writes another bundle while an unconfined builder runs refuses that Do the
+same way: a sign-off in another shell, a short <code>pdca run</code>, another lane of the same flow.
+With <code>[driver].lanes</code> above 1 and two unconfined bundles in one wave, each Do sees the
+other's writes, and the wave can be refused on every pass until <code>[driver].max_passes</code>.
+Run unconfined builders serially: <code>[driver].lanes = 1</code>, and no <code>PDCA_LANES</code> or <code>--lanes</code>
+above 1, which override it.</p>
+</li>
+<li>
+<p>The two gaps below hold for other bundles as well. A bundle forged after the last check,
+or by a Do whose driver was killed before any check ran, is still not reported.</p>
+</li>
+<li>
+<p>A process the builder leaves running can plant or change a file after the last check.</p>
+</li>
+<li>
+<p>If the driver itself is killed (<code>kill -9</code>) after the builder planted or changed files,
 no check runs and nothing is put back. A held file still holds the next Do back, but
 with a planted <code>patch.diff</code> the bundle reads <code>BUILT</code>, or <code>COMPLETE</code> beside
 <code>check-gates.json</code> and an accepted <code>SUMMARY.md</code>, and no Do runs again. A second Ctrl-C
 that lands while an entry is being put back stops the put-back there: that entry is left
 either put back or as the builder left it, never missing, and the line says which; every
 entry after it is named as not put back, and the Ctrl-C goes on once the line is out. One
-that lands anywhere else in the clean-up stops it where it is, and no line is printed.</li>
-<li>A builder that makes the bundle unlistable stops Do. What was there at launch is still
+that lands anywhere else in the clean-up stops it where it is, and no line is printed.</p>
+</li>
+<li>
+<p>A builder that makes the bundle unlistable stops Do. What was there at launch is still
 read by its name and put back, and the line names each such entry. A file the builder
 added under any other name cannot be found that way: the line says the bundle could not
-be listed, so look in it by hand before a re-run.</li>
-<li>A builder that makes the bundle unwritable stops Do, but the driver may not be able to
+be listed, so look in it by hand before a re-run.</p>
+</li>
+<li>
+<p>A builder that makes the bundle unwritable stops Do, but the driver may not be able to
 take out what it planted or put back what it changed, so the bundle can read <code>BUILT</code> or
 even <code>COMPLETE</code>. The refusal line then names that state and says not to trust it; put
-the named files right by hand.</li>
-<li>An entry past the limits above that the builder changed is named, not put back, and
+the named files right by hand.</p>
+</li>
+<li>
+<p>An entry past the limits above that the builder changed is named, not put back, and
 only the Do that saw the change is refused. In an unattended <code>pdca flow</code> run the next
 round rebuilds on the changed entry and does not flag it again, so put it right by hand
 before then. If the builder renamed such an <code>iteration-v*</code> archive to another
 <code>iteration-v*</code> name and left a link in its place, that name counts as a new archive and
-is taken out with what it holds, as above, so the link points nowhere.</li>
+is taken out with what it holds, as above, so the link points nowhere.</p>
+</li>
 </ul>
 <h3 id="where-the-claude-builder-runs-issue-1054">Where the claude builder runs (issue #1054)</h3>
 <p>A claude builder runs <strong>in its output directory</strong> (<code>$PDCA_DO_OUTPUT</code>), never the instance

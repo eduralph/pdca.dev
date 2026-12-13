@@ -86,6 +86,8 @@ this repo?</li>
 <li><strong>Override convention</strong> — where reviewer-specific override instructions are recorded when they exist (typically the PR review thread).</li>
 <li><strong>Cross-version cherry-pick rules</strong> if the project has them (direction, label, who picks).</li>
 <li><strong>The master-vs-maintenance rule</strong> for this project's release model (cite the project's own statement of it).</li>
+<li><strong>The release-candidate rule</strong> if the project tests release candidates — where a fix for a candidate goes while the candidate is tested, where everything else goes meanwhile, and how fixes travel between the lines (cite the project's own statement of it).</li>
+<li><strong>The live lines</strong> — which of the branches the map names are live now. They change at release steps (a release or candidate branch is created, a release ships, a maintenance branch is retired), so the branch map is updated at each such step, not only once at integration. Per §Maintenance below, that update goes through Act: an act-log entry (A6 append-only) recorded with that release step, never a mid-cycle edit.</li>
 </ul>
 <h3 id="3-reproduction-fixtures-and-runners">3. Reproduction fixtures and runners</h3>
 <p>Instantiates <a href="/spec/06-quality-cycle-guidelines.html">06 - Quality Cycle Guidelines</a> P1 (the canonical reproduction). Integration MUST declare:</p>

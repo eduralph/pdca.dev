@@ -340,7 +340,7 @@ reach in any state, so 0.60 narrowed what each leaf can reach and what the drive
 </tr>
 <tr>
 <td>any builder</td>
-<td>The output directory is where a builder is told to write; it is a barrier only where the sandbox withholds the bundle (claude, codex). A gemini builder is granted the bundle, so there the comparison after the build is what refuses a planted file. A builder that runs unconfined says so on every Do, and such a build is refused when another bundle changed under it (#1038). Lane git state a builder could have written is never trusted (#1052, #1089).</td>
+<td>The output directory is where a builder is told to write; it is a barrier only where the sandbox withholds the bundle (claude, codex). A gemini builder is granted the bundle, so there the comparison after the build is what refuses a planted file. A builder that runs unconfined says so on every Do, and such a build is refused when another bundle changed under it (#1038); a <code>pdca flow</code> run then holds that bundle, and what it scheduled on it, to its end (#1127). Lane git state a builder could have written is never trusted (#1052, #1089).</td>
 </tr>
 <tr>
 <td>sizer</td>

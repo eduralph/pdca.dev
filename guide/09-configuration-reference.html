@@ -236,6 +236,11 @@ command exits 2 (<a href="/guide/11-troubleshooting.html">11</a>).</li>
 <td>unset</td>
 <td>A systemd byte value (<code>&quot;16G&quot;</code>, <code>&quot;50%&quot;</code>) every leaf runs under; a leaf that overruns dies as itself and the run survives. Turns on per-leaf memory telemetry (<code>*.memory.jsonl</code>). A host without <code>systemd-run --user</code> degrades to a no-op with one note.</td>
 </tr>
+<tr>
+<td><code>check_leaf_concurrency</code></td>
+<td><code>1</code></td>
+<td>How many Check model leaves (the reviewer and every selected advisory leaf) run at once: <code>1</code> is one after another, reviewer first; <code>k</code> at most <code>k</code>; <code>0</code> or <code>&quot;all&quot;</code> every one. Anything else is refused with a note and read as <code>1</code>. An interactive reviewer keeps every round to one leaf at a time, and two selected advisory leaves sharing an <code>id</code> keep their round so. A leaf that raises cancels the rest, and the next run re-runs only the leaves that did not finish. Ctrl-C does the same where the round runs on the driver's own thread: <code>pdca run</code>, <code>lanes = 1</code>, or a <code>flow</code> wave of one bundle. In a wave of several bundles on several lanes it reaches the main thread, not the lane running the round, so that round's leaves run to their own end. Their memory bounds add up per lane and across <code>lanes</code>; <code>pdca doctor</code> warns when the sum exceeds RAM. It counts the widest round the setup can run, a resumed one included, and prints no row when every round runs one leaf at a time. No environment override.</td>
+</tr>
 </tbody>
 </table>
 <p>Two sub-tables, both commented out because the shipped values are the calibrated

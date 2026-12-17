@@ -560,9 +560,9 @@ that starts <code>GIT_</code>, <code>GH_</code>, <code>GITHUB_</code>, <code>GIT
 <code>GL_TOKEN</code>, <code>CI_JOB_TOKEN</code>, <code>ACTIONS_ID_TOKEN_REQUEST_TOKEN</code> and
 <code>ACTIONS_RUNTIME_TOKEN</code>; and an inherited <code>PDCA_TARGET</code> or <code>PDCA_WORKTREE</code>. That is
 the whole list (<code>_PUBLISHER_DROP_PREFIXES</code> and <code>_PUBLISHER_DROP_NAMES</code> in
-<code>src/pdca_harness/leaves.py</code>). Every other variable reaches the leaf exactly as you
-have it, including the model CLI's own login (<code>ANTHROPIC_*</code>, <code>CLAUDE_*</code>, <code>OPENAI_*</code>,
-…), a cloud's keys (<code>AWS_*</code>, <code>GOOGLE_*</code>, <code>AZURE_*</code>) and <code>HOME</code>;</li>
+<code>src/pdca_harness/publisher_confine.py</code>). Every other variable reaches the leaf exactly
+as you have it, including the model CLI's own login (<code>ANTHROPIC_*</code>, <code>CLAUDE_*</code>,
+<code>OPENAI_*</code>, …), a cloud's keys (<code>AWS_*</code>, <code>GOOGLE_*</code>, <code>AZURE_*</code>) and <code>HOME</code>;</li>
 <li><code>GH_CONFIG_DIR</code> and <code>GLAB_CONFIG_DIR</code> name empty directories; <code>GIT_CONFIG_GLOBAL</code> and
 <code>GIT_CONFIG_SYSTEM</code> name an empty file and <code>GIT_CONFIG_COUNT</code> is <code>0</code>;
 <code>GIT_SSH_COMMAND</code> and <code>GIT_ASKPASS</code> are <code>false</code>, a command that fails; and

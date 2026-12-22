@@ -394,8 +394,16 @@ the cycle; the <strong>ready-mark</strong> MUST NOT happen before Check sign-off
 <li><strong>Ready-mark</strong> — the explicit &quot;this is ready to merge&quot; transition; the one action reserved
 for the human at sign-off.</li>
 <li><strong>builder_guard</strong> — the per-subagent PreToolUse hook (<code>.claude/hooks/builder_guard.py</code>)
-that mechanically blocks <code>gh pr ready</code> / <code>gh pr merge</code> for the builder (and publisher),
-not a global deny.</li>
+that mechanically holds the builder's (and publisher's) <code>gh</code> calls to an allow-list —
+reads, <code>gh pr comment</code> / <code>gh issue comment</code> (<code>--body</code>, <code>--body-file</code> and <code>--repo</code> only),
+<code>gh pr create --draft</code> (without <code>--web</code>, <code>--editor</code> or <code>--recover</code>) — so <code>gh pr ready</code>,
+<code>gh pr merge</code> and every other <code>gh</code> call are blocked; not a global deny. Its <code>--argv</code> mode
+backs the <code>gh</code> PATH shim of a non-claude leaf. It does not judge <code>git</code> (protected
+branches are the host's job). The hook does not see a <code>gh</code> started by <code>xargs</code>,
+<code>find -exec</code> or a script; the shim sees those, but not a <code>gh</code> run past its <code>PATH</code> entry
+(by absolute path, say). Under both, a comment reaches a host that merges on a comment
+command, <code>gh api</code> GET reads whatever the token can, and environment variables such as
+<code>GH_DEBUG</code> or <code>GH_PAGER</code> are not judged.</li>
 <li><strong>Seeded policy</strong> — the sandbox settings the driver writes for a Claude leaf before every
 launch: sandbox on and failing closed, the credential locations it names denied to sandboxed
 commands. A leaf whose policy cannot be built or written does not start. For the builder

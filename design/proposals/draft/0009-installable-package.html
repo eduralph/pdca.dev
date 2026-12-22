@@ -335,11 +335,13 @@ target. The reason is another: a package instance need not carry a rendered <cod
 a subcommand needs neither Make nor a render.</p>
 <h3 id="constraints-this-design-keeps">Constraints this design keeps</h3>
 <ul>
-<li><strong><a href="/design/adr/0008-stdlib-only-python.html">ADR-0008</a>, stdlib only.</strong> The wheel declares
-<code>dependencies = []</code> and <code>requires-python = &quot;&gt;=3.11&quot;</code>, as the template does
-(<code>template/pyproject.toml.jinja:10</code>, <code>:14</code>). The driver fetches and checks the hash record
-and its origin with no third-party package: the standard library, or an external tool run
-as a subprocess, as ADR-0008 already allows for <code>gh</code> (<code>0008-stdlib-only-python.md:21-22</code>).</li>
+<li><strong><a href="/design/adr/0024-one-pinned-shell-reader.html">ADR-0024</a>, stdlib only but for one pin.</strong> The
+wheel declares <code>dependencies = [&quot;bashwalker==0.2.1&quot;]</code>, the STOP guard's shell reader and
+the one exception ADR-0024 makes to ADR-0008, and <code>requires-python = &quot;&gt;=3.11&quot;</code>, as the
+template does (<code>template/pyproject.toml.jinja:10</code>, <code>:14</code>). The driver fetches and checks
+the hash record and its origin with no third-party package: the standard library, or an
+external tool run as a subprocess, as ADR-0008 already allows for <code>gh</code>
+(<code>0008-stdlib-only-python.md:21-22</code>).</li>
 <li><strong><a href="/design/adr/0016-strangler-migration.html">ADR-0016</a>, instances are not pinned</strong>
 (<code>0016-strangler-migration.md:27</code>).
 <a href="https://github.com/eduralph/pdca-harness/issues/1118">#1118</a> expects an instance to pin

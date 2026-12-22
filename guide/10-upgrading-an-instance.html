@@ -187,6 +187,11 @@ pdca flow TOY --rehearse
 a branch switch or <code>copier update</code> under a live <code>pdca flow</code> rewrites
 <code>src/pdca_harness/*.py</code> beneath a running interpreter, and any subprocess it
 spawns afterward runs mixed-version code.</p>
+<p>Step 4's <code>make install</code> provisions only the upgrade worktree's <code>.venv</code>, so after step 5's
+pull run <code>make install</code> in the live checkout too: the STOP guard requires <code>bashwalker</code>, the
+one package the harness pins (ADR-0024), from the environment of the checkout that runs the
+cycle, and until it is installed there the guard blocks every <code>gh</code> call of the builder and
+the publisher.</p>
 <p>Releases are tags of the form <code>vX.Y.0</code>, one minor per release, each annotated
 with its notes; the next version's work is the one open milestone on the
 template repo. Bug fixes for the latest release are patch tags, <code>vX.Y.Z</code>.

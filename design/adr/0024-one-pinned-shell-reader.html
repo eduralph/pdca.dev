@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0024. The driver stays stdlib-only, with one exactly pinned exception: bashwalker, the STOP guard&#x27;s shell reader — PDCA Harness</title>
+<meta name="description" content="ADR-0008 keeps the driver to the Python standard library: dependencies = in">
+<meta property="og:title" content="0024. The driver stays stdlib-only, with one exactly pinned exception: bashwalker, the STOP guard&#x27;s shell reader — PDCA Harness">
+<meta property="og:description" content="ADR-0008 keeps the driver to the Python standard library: dependencies = in">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="0024-the-driver-stays-stdlib-only-with-one-exactly-pinned-exception-bashwalker-the-stop-guards-shell-reader">0024. The driver stays stdlib-only, with one exactly pinned exception: bashwalker, the STOP guard's shell reader</h1>
+<h2 id="context">Context</h2>
+<p>ADR-0008 keeps the driver to the Python standard library: <code>dependencies = []</code> in
+<code>template/pyproject.toml.jinja</code>. The STOP guard (<code>.claude/hooks/builder_guard.py</code>, and the
+<code>gh</code> shim that runs it for the other families) is what makes the block on marking a pull
+request ready or merging it mechanical (ADR-0004). It judges a Bash command line, so it must
+read that line as bash does: words, quoting, separators, wrappers, assignments and
+substitutions. Today it does so with regular expressions, and it misreads lines both ways:
+<code>gh pr comment 5 --body 'x; gh pr merge 5'</code> is blocked, and <code>FOO=1 gh pr merge 5</code> is
+allowed.</p>
+<p>Five build rounds of #898 wrote that reader by hand, and each round was refuted by a line it
+misread. A bash reader correct to the bar the guard needs cannot be written by hand and kept
+correct by this project.</p>
+<p>bashwalker (getwyrd/bashwalker, Apache-2.0, on PyPI) reads a line with tree-sitter-bash into
+facts about each simple command. It marks what the grammar may misread as <code>untrusted</code>, and
+it raises <code>ParseRefused</code> on what it cannot prove. Release 0.2.1 pins <code>tree-sitter==0.27.0</code>
+and <code>tree-sitter-bash==0.25.1</code> itself and requires Python 3.11, the template's floor.</p>
+<p>A guard that cannot load its reader must not switch itself off. Claude Code reads every
+PreToolUse exit other than 2 as &quot;allow&quot;, so a hook that dies on an <code>ImportError</code> lets the
+command through.</p>
+<h2 id="decision">Decision</h2>
+<p>The driver stays stdlib-only, with ONE named exception: <code>bashwalker==0.2.1</code>, pinned exactly
+in <code>template/pyproject.toml.jinja</code> and installed from PyPI into the instance's environment.
+It is the reader behind the STOP guard and nothing else. Any other dependency needs an ADR of
+its own.</p>
+<ul>
+<li><strong>The hook is the only reader.</strong> The driver never imports bashwalker or tree-sitter. It
+asks <code>importlib.util.find_spec(&quot;bashwalker&quot;)</code> once per process and, on a hit, names its own
+interpreter to every leaf it spawns in <code>PDCA_GUARD_PYTHON</code>.</li>
+<li><strong>No verdict without the parser.</strong> The hook judges only in a process that has imported
+bashwalker. Started by a Python that lacks it, the hook re-runs itself once, isolated
+(<code>-I</code>), under the first of these that exists: <code>$PDCA_GUARD_PYTHON</code>, the instance root's
+<code>.venv</code>, then the <code>.venv</code> under <code>$CLAUDE_PROJECT_DIR</code>. When no Python in reach has the
+parser, it blocks every line that names <code>gh</code> and allows the rest. It exits nothing but 0 or
+2.</li>
+<li><strong>The rules do not change here.</strong> #957 delivers the dependency and makes the guard require
+it; what the guard blocks is unchanged. #898 switches the guard's reading to <code>walk()</code>,
+together with its allow-list.</li>
+</ul>
+<h2 id="consequences">Consequences</h2>
+<p>An instance must install its environment (<code>make install</code>, or <code>scripts/install.ps1</code> on
+Windows) before its builder or publisher can run <code>gh</code>. An instance upgraded to this release
+that skips that step has every <code>gh</code> call of those leaves blocked until it runs it. The guard
+costs one interpreter start more per Bash call whenever the Python that starts it lacks the
+parser, as the system <code>python3</code> of the stock hook command does.</p>
+<p>The suites keep running without the dependency: a test cell that needs the parser skips,
+naming it, under an interpreter that cannot import it. The gates' <code>.venv</code> and CI install the
+pin, so there every cell runs. <code>render-check.yml</code> installs the same pin as the template, and
+<code>tests/test_workflows.py</code> holds the two equal.</p>
+<p>Everything else ADR-0008 decided holds: Python ≥ 3.11, external tools invoked as subprocesses
+and checked by <code>pdca doctor</code>, anything a library would give written by hand, and the docs site
+renderer under <code>docs/publishing/</code> outside the driver with its own pinned packages. Reversing
+this decision means giving the guard back a hand-written reader, which is what #898's five
+rounds refuted.</p>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

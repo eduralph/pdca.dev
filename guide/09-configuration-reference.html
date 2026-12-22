@@ -600,7 +600,7 @@ A Check leaf the harness confines ignores its table, with a note on stderr
 <tr>
 <td><code>native_guard</code></td>
 <td><code>false</code></td>
-<td><code>true</code> means the CLI has its own STOP hook; otherwise a non-Claude builder gets the driver's <code>gh</code> PATH shim, the same rules as <code>builder_guard.py</code>. A Do builder of a non-Claude <code>cwd_discovery</code> family gets the shim with <code>true</code> too: it discovered that hook from the harness root, which it no longer runs from.</td>
+<td><code>true</code> means the CLI has its own STOP hook; otherwise a non-Claude builder gets the driver's <code>gh</code> PATH shim, the same <code>gh</code> allow-list as <code>builder_guard.py</code> (reads; comments with <code>--body</code>, <code>--body-file</code> and <code>--repo</code> only; a draft PR; the shim asks its <code>--argv</code> mode and runs <code>gh</code> only on its allow answer). <code>git</code> is not judged: protected branches are the host's job. The shim misses a <code>gh</code> run past its <code>PATH</code> entry (an absolute path, <code>command -p gh</code>, <code>env -i gh</code>, <code>PATH=… gh</code>), and like the hook lets a comment reach a host that merges on a comment command and <code>gh api</code> GET read whatever the token can, and does not judge environment variables such as <code>GH_DEBUG</code> or <code>GH_PAGER</code> (<a href="/design/architecture/08-crosscutting-concepts.html#86-stop-discipline">architecture §8.6</a> has every stated limit). A Do builder of a non-Claude <code>cwd_discovery</code> family gets the shim with <code>true</code> too: it discovered that hook from the harness root, which it no longer runs from.</td>
 </tr>
 <tr>
 <td><code>temp_roots_off_argv</code></td>

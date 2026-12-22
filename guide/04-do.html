@@ -71,8 +71,24 @@ argv = [&quot;claude&quot;, &quot;-p&quot;, &quot;--agent&quot;, &quot;builder&q
 <p>Wyrd gives the builder the full tool set, <code>Bash</code> included — a Rust build needs
 <code>cargo</code> — and enforces STOP discipline <strong>mechanically</strong> rather than by trust: the
 rendered <code>.claude/hooks/builder_guard.py</code> PreToolUse hook (kept by
-<code>ship_merge_guard = true</code> at render) refuses any <code>gh pr ready</code> or <code>gh pr merge</code>
-the builder or publisher leaf attempts, and the role prompt ends at the commit.
+<code>ship_merge_guard = true</code> at render) holds every <code>gh</code> call the builder or publisher
+leaf makes to an allow-list — reads, <code>gh pr comment</code> / <code>gh issue comment</code> (<code>--body</code>,
+<code>--body-file</code> and <code>--repo</code> only) and <code>gh pr create --draft</code> (without <code>--web</code>, <code>--editor</code>
+or <code>--recover</code>) — so <code>gh pr ready</code>, <code>gh pr merge</code> and every other <code>gh</code> call off the list
+are refused, and the role prompt ends at the commit. A <code>gh</code> call may hold an expansion
+only in a double-quoted <code>--title</code> or <code>--body</code> value. <code>git</code> is not judged: keeping a push
+off a protected branch is the host's job. The hook is a backstop with stated limits: it
+does not see a <code>gh</code> that another program or a script starts (<code>xargs</code>, <code>find -exec</code>,
+<code>python -c</code>, a function or alias of an earlier call, …), the <code>gh</code> shim of a non-claude
+leaf misses one run past its <code>PATH</code> entry (an absolute path, <code>env -i gh</code>, …), a comment
+reaches a host that merges on a comment command, <code>gh api</code> GET reads whatever the token
+can, and environment variables such as <code>GH_DEBUG</code> or <code>GH_PAGER</code> are not judged (#1246);
+<a href="/design/architecture/08-crosscutting-concepts.html#86-stop-discipline">architecture §8.6</a>
+and the hook's docstring list them all.
+The hook requires <code>bashwalker</code>, the one package the harness pins (ADR-0024), to be
+loaded from the instance's environment (<code>make install</code>; <code>scripts/install.ps1</code> on
+Windows) before it judges a command, and blocks every <code>gh</code> command where no Python
+it can reach has it.
 A project that can narrow <code>--allowedTools</code> further (say, <code>Bash(git *)</code> and
 <code>Bash(python3 *)</code> for a Python target) should — but the hook is what holds when
 the tool list can't. STOP discipline (<a href="/guide/03-plan.html">step 03</a>) is enforced by what

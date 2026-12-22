@@ -246,10 +246,51 @@ reviewer configured on the builder's vendor (#710).</p>
 <h2 id="86-stop-discipline">8.6 STOP discipline</h2>
 <p>No leaf marks a PR ready, merges it or approves it; those are the human's. The rule binds
 every leaf. Two safeguards back it for the builder and the publisher: the <code>builder_guard</code>
-PreToolUse hook for a claude one, a <code>gh</code> shim on <code>PATH</code> for any other. They block the
-<code>gh pr ready</code> and <code>gh pr merge</code> command paths; they are not an authorization boundary, and
-the shim is skipped when the hook file or <code>gh</code> is not found. The other leaves run under the
-written rule and the human at the keyboard. Since 0.60 nothing
+PreToolUse hook for a claude one, a <code>gh</code> shim on <code>PATH</code> for any other. Both hold <code>gh</code> (by any
+path, in any case, <code>gh.exe</code> too) to the hook's one allow-list (#898) and block every other
+<code>gh</code> call:</p>
+<ul>
+<li>reads, with any literal flags: <code>gh pr view|list|checks|diff|status</code>,
+<code>gh issue view|list|status</code>, <code>gh repo view</code>, <code>gh run view|list|watch</code>, <code>gh search</code>,
+<code>gh release view|list</code>, <code>gh label list</code>, <code>gh help</code>, <code>gh api</code> with GET and no field, <code>--input</code>
+or <code>--verbose</code> flag, and <code>gh auth status</code> without its token flags;</li>
+<li><code>gh pr comment</code> and <code>gh issue comment</code>, with <code>--body</code>, <code>--body-file</code> and <code>--repo</code> only;</li>
+<li><code>gh pr create --draft</code>, with the flags <code>gh help pr create</code> shows except <code>--web</code>, <code>--editor</code>,
+<code>--recover</code> and <code>--help</code>.</li>
+</ul>
+<p>An expansion is allowed only in the <code>--title</code> or <code>--body</code> value of the last two, when the whole
+value is one double-quoted string with no expansion but <code>$NAME</code>, <code>${NAME}</code>, <code>$(…)</code> and
+backticks. The hook reads the line through bashwalker (ADR-0024) and judges every command in
+it, the code of <code>sh -c</code>, <code>eval</code> and <code>trap</code> included. A line that names <code>gh</code> and that it cannot
+read is blocked: one over 8 KiB, an unknown option of a wrapper or a shell, code made at run
+time, any <code>alias</code>. The shim passes the words as <code>gh</code> gets them to the hook's <code>--argv</code> mode and
+runs <code>gh</code> only on its allow answer; it is skipped when the hook file or <code>gh</code> is not found.
+<code>git</code> is not judged: keeping a push off a protected branch is the host's job.</p>
+<p>The two are a backstop against a confused model, not an authorization boundary. What they do
+not see or judge:</p>
+<ul>
+<li>by the hook, <code>gh</code> started through <code>find -exec</code>, <code>xargs</code>, <code>flock -c</code>, <code>env -S</code>, <code>source</code>,
+<code>mapfile -C</code>, <code>complete -C</code> or <code>bind -x</code>, by a shell that reads stdin or a script file, by a
+function or alias of an earlier call, by a script or any other program that runs its
+arguments (<code>python -c</code>, <code>sudo</code>, <code>watch</code>, …), by a command word made at run time on a line
+that does not name <code>gh</code>, or through a link to it by another name;</li>
+<li>by the hook, <code>gh</code> spelled otherwise (<code>GH</code>, or with a backslash or quotes inside it) on a line
+it cannot read, as when a variable hides it, or run with no parser in reach: a line names <code>gh</code>
+when it holds the plain lower-case word;</li>
+<li>by the shim, a <code>gh</code> run past its <code>PATH</code> entry: an absolute path, <code>command -p gh</code>,
+<code>env -i gh</code>, <code>PATH=… gh</code>;</li>
+<li>environment variables that change what an allowed call does: <code>GH_DEBUG</code>, <code>GH_BROWSER</code>,
+<code>GH_EDITOR</code>, <code>EDITOR</code>, <code>GH_PAGER</code> (#1246);</li>
+<li>what an allowed call sets off: a comment reaches a host that merges on a comment command,
+and <code>gh api</code> GET reads whatever the token can;</li>
+<li>a native crash while the launching Python itself imports bashwalker (#1244).</li>
+</ul>
+<p>The other way, the hook blocks a harmless <code>gh</code> line that bashwalker does not trust: one whose
+quoted text has a <code>[</code> before a backtick or <code>$(</code>, as a Markdown checklist that quotes code does,
+one continued with a backslash, one on which <code>gh</code> follows <code>source</code>, <code>eval</code> or <code>trap</code>, or one
+with arithmetic such as <code>((i++))</code>. Run <code>gh</code> by itself, on one line, and give such text with
+<code>--body-file</code>.</p>
+<p>The other leaves run under the written rule and the human at the keyboard. Since 0.60 nothing
 a claude builder loads can switch the hook off (<a href="#810-security">§8.10</a>). That holds for an
 instance rendered with the guard, the default; one rendered with <code>ship_merge_guard = false</code> ships no hook and relies on
 the host's own governance. A builder may still push a feature branch and

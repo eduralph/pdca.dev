@@ -361,7 +361,7 @@ project-specific scrapers/runners/rulesets remain the project's to provide.</p>
 <tr>
 <td>Builder subagent config</td>
 <td><code>.claude/agents/builder.md</code></td>
-<td>builder subagent scope + the <code>builder_guard.py</code> ready-mark hook (<a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a> §Do).</td>
+<td>builder subagent scope + the <code>builder_guard.py</code> STOP hook, which holds <code>gh</code> to an allow-list (reads; comments with <code>--body</code>, <code>--body-file</code> and <code>--repo</code> only; a draft PR) and does not judge <code>git</code>, protected branches being the host's job (<a href="/spec/03-cycle-automation.html">03 - Cycle Automation</a> §Do). A backstop with stated limits: it does not see a <code>gh</code> that another program or a script starts, a comment reaches a host that merges on a comment command, <code>gh api</code> GET reads whatever the token can, and environment variables such as <code>GH_DEBUG</code> or <code>GH_PAGER</code> are not judged.</td>
 <td><strong>[built]</strong></td>
 </tr>
 </tbody>

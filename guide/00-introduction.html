@@ -191,7 +191,7 @@ project-specific parts are yours.</p>
 </tr>
 <tr>
 <td><strong>Headless, confined builder</strong></td>
-<td>The Do leaf edits one tree, sandboxed by default, and writes its patch to a staging directory the driver copies from; it can never mark a PR ready or merge it — STOP discipline by capability</td>
+<td>The Do leaf edits one tree, sandboxed by default, and writes its patch to a staging directory the driver copies from; it may not mark a PR ready or merge it, and the STOP guard holds its <code>gh</code> calls to an allow-list, with <a href="/design/architecture/08-crosscutting-concepts.html#86-stop-discipline">stated limits</a></td>
 <td><a href="/guide/04-do.html">04</a></td>
 </tr>
 <tr>

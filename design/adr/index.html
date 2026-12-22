@@ -141,7 +141,7 @@ frontmatter, and both sides of every supersession agree. Run
 <td><a href="/design/adr/0008-stdlib-only-python.html">0008</a></td>
 <td>The driver is pure stdlib, Python ≥ 3.11</td>
 <td>2026-06-04</td>
-<td>Accepted</td>
+<td>Superseded by 0024</td>
 </tr>
 <tr>
 <td>0009</td>
@@ -232,6 +232,12 @@ frontmatter, and both sides of every supersession agree. Run
 <td>The base is a pinned commit per bundle; the current main is met only at publish and fold, by merge</td>
 <td>—</td>
 <td>Proposed</td>
+</tr>
+<tr>
+<td><a href="/design/adr/0024-one-pinned-shell-reader.html">0024</a></td>
+<td>The driver stays stdlib-only, with one exactly pinned exception: bashwalker, the STOP guard's shell reader</td>
+<td>2026-11-14</td>
+<td>Accepted</td>
 </tr>
 </tbody>
 </table>

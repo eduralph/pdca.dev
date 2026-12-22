@@ -61,8 +61,8 @@ the ADRs. Open questions are marked <strong>[OPEN]</strong> inline.</p>
 </thead>
 <tbody>
 <tr>
-<td>Python ≥ 3.11, standard library only for the driver</td>
-<td>ADR-0008</td>
+<td>Python ≥ 3.11, standard library only for the driver, with one exactly pinned exception: <code>bashwalker</code>, the STOP guard's shell reader</td>
+<td>ADR-0024</td>
 </tr>
 <tr>
 <td>Distributed as a Copier template; instances update with <code>copier update</code></td>

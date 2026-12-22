@@ -1595,6 +1595,15 @@ this explicit (INTEGRATION §10): <em>&quot;PRs open as draft; the human re-read
 marks ready. The builder/publisher leaves never <code>gh pr ready</code> / <code>gh pr merge</code>
 (mechanically blocked by <code>builder_guard.py</code>). Under <code>wave_mode = &quot;stack&quot;</code> this
 gate holds for EVERY PR, non-final waves included: the driver merges nothing.&quot;</em>
+(<code>builder_guard.py</code> holds those leaves' <code>gh</code> calls to an allow-list — reads,
+comments (<code>--body</code>, <code>--body-file</code> and <code>--repo</code> only) and a draft PR — and does not
+judge <code>git</code>; the host's branch protection keeps pushes off protected branches. It is a
+backstop with stated limits: it does not see a <code>gh</code> that another program or a script
+starts, the <code>gh</code> shim misses one run past its <code>PATH</code> entry, a comment reaches a host
+that merges on a comment command, <code>gh api</code> GET reads whatever the token can, and
+environment variables such as <code>GH_DEBUG</code> or <code>GH_PAGER</code> are not judged (#1246);
+<a href="/design/architecture/08-crosscutting-concepts.html#86-stop-discipline">architecture §8.6</a>
+lists them all.)
 The one carve-out is the opt-in <code>wave_mode = &quot;merge&quot;</code>, where the driver readies
 and merges each <em>non-final</em> wave's PRs to advance the base; even there the
 <strong>final</strong> wave's PR stays a draft for your ready-mark.</p>

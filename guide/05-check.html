@@ -1165,10 +1165,13 @@ paths, the <code>permissions.deny</code> <code>Read(...)</code> rules and the
 <code>sandbox.credentials.envVars</code> entries with <code>mode: &quot;deny&quot;</code>. An <code>allowRead</code>
 of yours is carried only when it lies inside one of your own denies and,
 with <code>..</code> folded and symlinks resolved, reaches nothing the harness
-denies: <code>~/src/../.ssh</code> is dropped, as is <code>~/keys/pub</code> when <code>~/keys</code> links
-to <code>~/.ssh</code>, and any entry through a link that cannot be followed. Entries
-are read as written, spaces included, and a dropped one is named on
-stderr. Nothing else is carried.</li>
+denies, in <code>denyRead</code> or by a <code>Read(...)</code> rule: <code>~/src/../.ssh</code> is
+dropped, as is <code>~/keys/pub</code> when <code>~/keys</code> links to <code>~/.ssh</code>, <code>/proc/self</code>
+(the harness denies <code>/proc</code> by a rule alone), and any entry through a link
+that cannot be followed. A rule also counts where its path resolves to,
+since Claude Code applies it there too. Entries are read as written,
+spaces included, and a dropped one is named on stderr. Nothing else is
+carried.</li>
 </ul>
 <p><strong>Write and network confinement now apply.</strong> A reviewer that ran with no
 sandbox now gets its write and network confinement, so a red→green that

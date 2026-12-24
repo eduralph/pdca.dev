@@ -311,7 +311,8 @@ skips the full Check (no reviewer spent adjudicating a patch already stated to
 be unverifiable) and parks at sign-off, <strong>resumable</strong>: install the dependency
 and answer <code>iterate-do</code>. Refuted or unresolvable ⇒ the full Check runs
 unchanged with the refutation recorded into §6 — a self-report can never skip
-review on its own say-so. Wyrd's Act log shows the pattern in use: when one
+review on its own say-so. A marker line that only runs on in prose, or says
+<code>none</code> or <code>n/a</code>, declares nothing. Wyrd's Act log shows the pattern in use: when one
 security advisory in a dependency turned the base's <code>cargo deny</code> wall red for
 every bundle at once, the planners and builders settled on one standing doctor
 row id for it, so a bundle held on it names the same cause every time

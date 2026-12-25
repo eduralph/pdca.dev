@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0025. An outcome a sign-off session leaves in §9 is never believed; only `signoff.record`, after C6, changes a bundle&#x27;s state — PDCA Harness</title>
+<meta name="description" content="ADR-0004 makes signoff.record the one writer of SUMMARY.md §9, behind the C6 accept-guard,">
+<meta property="og:title" content="0025. An outcome a sign-off session leaves in §9 is never believed; only `signoff.record`, after C6, changes a bundle&#x27;s state — PDCA Harness">
+<meta property="og:description" content="ADR-0004 makes signoff.record the one writer of SUMMARY.md §9, behind the C6 accept-guard,">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pdca.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PDCA Harness — verified AI contribution, one quality cycle at a time">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#23201c">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><a href="/">PDCA Harness</a></div>
+    <nav class="topnav" aria-label="primary">
+      <a href="/guide/">guide</a>
+      <a href="/spec/">spec</a>
+      <a href="/design/">design</a>
+      <a href="/governance/">governance</a>
+      <a href="https://github.com/eduralph/pdca-harness">github</a>
+    </nav>
+  </header>
+</div>
+
+<!-- DOC_HEADER: doc-class + optional status/meta line. render_site.py emits the
+     whole block, or nothing when there is neither a class label nor meta. -->
+<div class="wrap">
+  <header class="doc-header">
+    <p class="doc-class">Design documentation</p>
+  </header>
+</div>
+
+<div class="wrap">
+  <main>
+    <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
+    <article class="prose">
+<h1 id="0025-an-outcome-a-sign-off-session-leaves-in-9-is-never-believed-only-signoffrecord-after-c6-changes-a-bundles-state">0025. An outcome a sign-off session leaves in §9 is never believed; only <code>signoff.record</code>, after C6, changes a bundle's state</h1>
+<h2 id="context">Context</h2>
+<p>ADR-0004 makes <code>signoff.record</code> the one writer of <code>SUMMARY.md</code> §9, behind the C6 accept-guard,
+and ADR-0003 derives a bundle's state from its files, so <code>state.state</code> reads COMPLETE straight
+from §9's text. The interactive sign-off session holds <code>Edit</code>, <code>Write</code> and <code>Bash</code> on the
+bundle, and it must: its contract is to tick §6 rows with the human and to write
+<code>signoff-decision</code>. Nothing checked §9 once the session ended. A session that wrote
+<code>- Outcome: accepted</code> with a §6 row still open left the bundle COMPLETE, and the flow then
+published it (#710).</p>
+<p>ADR-0004's &quot;Known gap&quot; and proposal 0001 (improvement 3) expected a hook on <code>Edit</code>/<code>Write</code> to
+close this.</p>
+<h2 id="decision">Decision</h2>
+<p>We will not rely on blocking the session's writes. An outcome a sign-off session leaves in §9
+is never believed; only one recorded by <code>signoff.record</code>, after C6, changes a bundle's state.</p>
+<ul>
+<li>When a sign-off session ends, single-issue or batch, however it ends (a raise or <code>^C</code>
+included), the driver puts §9's own lines back as they were before it. The §6 ticks, the row
+notes and the §10 lines the session wrote are kept. The decision it left in
+<code>signoff-decision</code> is then applied as before: refused by C6 while a §6 row is open, recorded
+by <code>signoff.record</code> otherwise.</li>
+<li>Every outcome token is treated alike. So is an outcome recorded by <code>pdca signoff</code> from
+another shell while the session is open: it cannot be told apart from one the session wrote.
+The driver's stderr line names the bundle, says the outcome was not the driver's, and says to
+sign off again.</li>
+<li>If the driver cannot show that §9 reads as it did before the session (§9 was removed or
+doubled, it no longer stands between the headings it stood between, or the write fails), it
+moves <code>SUMMARY.md</code> aside so the bundle reassembles. If that fails too, the run holds the
+bundle for as long as it lives: it applies no decision to it and does not publish, fold or
+accept it, although <code>state.state</code> reads COMPLETE from disk. The run does not report success,
+and stderr names the file to repair.</li>
+<li>One rule says which §9 is the driver's own: read as Markdown from the <code>## 6.</code> heading on, the
+only one that no code fence or HTML comment quotes. The comparison above, <code>state.state</code>,
+<code>signoff.record</code> and every later reader of an outcome, a signer or a sign-off date take it from
+there. So a §9 quoted in a note, or pasted with a review, is not it. When that leaves none or
+several, or a fence too many may have turned the quotes around, there is no outcome.</li>
+<li>C6 counts the rows of §6, not a box in an example there, unless §6 leaves a fence or comment
+open: then every open box in it counts. A row that was open before the session, and that the
+session only moved out of C6's sight, is opened again.</li>
+</ul>
+<p>Bundle state stays a pure function of the files present and §9 (ADR-0003): what is made right is
+§9 on disk, not a side record that <code>state.state</code> consults.</p>
+<p>This adds to ADR-0004 and does not supersede it: its decision (one writer of §9, C6) is what this
+enforces. Only the mechanism its &quot;Known gap&quot; named is replaced.</p>
+<p>Rejected: that hook, or deny rules, on <code>SUMMARY.md</code> and <code>signoff-decision</code>. They bind neither the
+session's <code>Bash</code> nor a non-claude session, and blocking those files would stop sign-off itself.</p>
+<h2 id="consequences">Consequences</h2>
+<p>A sign-off session can no longer decide a bundle's state by editing §9, whatever tool or vendor
+it uses. Sign-off works as before: the session ticks §6 and writes its decision.</p>
+<p>A <code>pdca signoff</code> from another shell during a session is undone and must be repeated.</p>
+<p>These stay open (#854): a driver killed outright (SIGKILL), or interrupted once more, before it
+has put §9 back; a process the session leaves running, which writes §9 after that; a bundle
+directory the driver can neither write nor move a file in, where a LATER run reads the outcome
+from disk, since no marker file records the hold; a bundle the session was not opened for; and
+who really approved a tick or a decision the session wrote.</p>
+
+    </article>
+  </main>
+</div>
+
+<div class="wrap">
+  <footer>
+    <div class="foot-row">
+      <nav class="foot-links" aria-label="footer">
+        <a href="https://github.com/eduralph/pdca-harness">github</a>
+        <a href="/guide/">guide</a>
+        <a href="/spec/">spec</a>
+        <a href="/design/">design</a>
+        <a href="/governance/">governance</a>
+      </nav>
+      <div class="foot-meta">Apache-2.0 · Agentic AI · model agnostic</div>
+    </div>
+  </footer>
+</div>
+
+<!-- SCRIPTS: render_site.py injects the Mermaid include only on pages that
+     contain a diagram; empty otherwise. -->
+
+</body>
+</html>

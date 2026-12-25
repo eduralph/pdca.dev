@@ -510,6 +510,23 @@ sign-off and the publisher in Check; <code>act</code> in Act. Keys every leaf ta
 </tr>
 </tbody>
 </table>
+<p><code>[leaves.reviewer]</code> alone also takes:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>same_family_reason</code></td>
+<td>unset</td>
+<td>Why you accept a reviewer of the builder's own vendor family. Without it, <code>pdca doctor</code>'s <code>reviewer vendor</code> row is a REQUIRED failure while a command-mode reviewer and builder share a family; with it, a warning quoting it. Either way every such Check adds a §6 row, quoting it too. Ignored while the families differ. A non-string or blank value counts as unset, with a note (<a href="/guide/05-check.html#the-reviewers-vendor">05</a>).</td>
+</tr>
+</tbody>
+</table>
 <p>Array tables that extend a leaf:</p>
 <table>
 <thead>

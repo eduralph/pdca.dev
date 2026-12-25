@@ -527,6 +527,11 @@ advisory and plan advisory, judged as the run will spawn it: <code>OK</code> whe
 harness confines it and nothing widens it, otherwise REQUIRED <code>MISSING</code>
 naming what is weaker, or <code>WARN</code> once <code>[leaves.sandbox] posture_reason</code>
 records why (<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>);</li>
+<li>a <code>reviewer vendor</code> row when the reviewer and the builder are both command
+leaves: <code>OK</code> for different families, REQUIRED <code>MISSING</code> for the same one, or
+<code>WARN</code> once <code>[leaves.reviewer] same_family_reason</code> records why; <code>WARN</code> when
+they, or the reviewer and a builder rung, cannot be told to be different
+vendors (<a href="/guide/05-check.html#the-reviewers-vendor">05</a>);</li>
 <li>the leaf sandbox's dependencies (<code>bubblewrap</code>, <code>socat</code>) when a run will seed
 a sandbox that must start (not on macOS, whose sandbox needs neither) —
 every claude Check leaf the harness confines, a claude plan reviewer, a

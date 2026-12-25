@@ -243,6 +243,12 @@ real cycle.</p>
 <p><strong>Merge mode refuses fork PRs (issue #806).</strong> An operator who used
 <code>wave_mode = &quot;merge&quot;</code> to merge fork PRs into an upstream they hold merge rights on
 is now refused, and merges those PRs by hand.</p>
+<p><strong>Every brief needs a <code>Prior-art check</code> (issue #575).</strong> Plan now settles prior art and
+Check no longer searches for it. A brief written before the upgrade that lacks the field
+gets one <code>T5</code> row in §6 at its next Check: look the paths up yourself and tick it, or
+add the field at a re-plan. If you allowed <code>github.com</code> and <code>api.github.com</code> only for
+the reviewer's search, take them out of <code>allowedDomains</code>. Put your search commands in
+<code>docs/INTEGRATION.md</code> §5.</p>
 <h2 id="carrying-a-local-change-to-a-template-owned-file">Carrying a local change to a template-owned file</h2>
 <p>Sometimes an instance cannot wait: a gate script the template ships has a hole,
 a prompt needs a line, a driver fix is open upstream but not released. The

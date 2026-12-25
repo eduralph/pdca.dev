@@ -129,7 +129,7 @@ inline.</p>
 <td>Q11</td>
 <td>Independent review</td>
 <td>The reviewer re-runs the contribution's code on the operator's machine</td>
-<td>A sandboxed command of a claude Check leaf cannot read the forge, SSH, cloud or registry logins the seeded policy names (#935, #936). <strong>[OPEN]</strong> codex and gemini Check leaves (#981, #982).</td>
+<td>A sandboxed command of a claude or codex Check leaf cannot read the forge, SSH, cloud or registry logins its policy names; a leaf the policy cannot be put on does not run (#935, #936, #981). <strong>[OPEN]</strong> gemini Check leaves (#982).</td>
 </tr>
 <tr>
 <td>Q12</td>
@@ -207,8 +207,8 @@ inline.</p>
 <tr>
 <td>R10</td>
 <td>Confinement differs per vendor</td>
-<td>The harness confines a claude builder and a claude Check leaf itself; codex and gemini rest on the vendor's sandbox; interactive leaves have none</td>
-<td>#981, #982 (0.61), #551 (0.70)</td>
+<td>The harness confines a claude builder and a claude Check leaf itself; a codex Check leaf runs in the vendor's sandbox under the harness's policy, tried before each spawn; a codex builder and gemini rest on the vendor's sandbox; interactive leaves have none</td>
+<td>#982 (0.61), #551 (0.70)</td>
 </tr>
 <tr>
 <td>R11</td>

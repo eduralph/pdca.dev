@@ -272,6 +272,37 @@ value, <code>CLAUDE_CODE_RESTRICTED</code> or any <code>NODE_OPTIONS</code> in t
 environment, a <code>model</code> or <code>effort</code> that starts with <code>-</code>, or a sandbox policy
 that could not be written. Fix that, then re-run
 (<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</p>
+<p><strong>§6 says a codex Check leaf did not run, and its error log says &quot;not
+spawned&quot;.</strong> The harness could not put its policy on the leaf, or <code>codex sandbox</code> did not show that codex keeps to it. The log says which, and <code>pdca doctor</code> shows the same before a run
+(<a href="/guide/05-check.html#the-codex-leafs-own-policy">05</a>):</p>
+<ul>
+<li>a word of its <code>argv</code> with its position
+(<code>--dangerously-bypass-approvals-and-sandbox</code>,
+<code>--sandbox danger-full-access</code>, <code>--profile</code>, a <code>-c</code> on the sandbox, on
+approvals or on the login shell): take it out</li>
+<li><code>does not put the leaf's policy in force</code>: codex ran and ignored the policy.
+Update it, or look for a managed configuration that overrides it</li>
+<li><code>could not run a command under the leaf's policy</code>: read what codex said, which
+the log quotes. If it is about a configuration key, such as
+<code>default_permissions</code>, codex is too old for the policy: update it. If it is
+about a namespace, its sandbox cannot start on this host (see the AppArmor
+entry below). If it is about a path (<code>Can't bind mount</code>, <code>Can't create file</code>,
+<code>Symbolic link loop</code>), codex cannot deny one of the credential locations: look
+for one that is a symlink to itself; and if your home is itself <code>/tmp</code> or
+<code>$TMPDIR</code>, create <code>~/.aws</code> and <code>~/.codex</code>, or give the flow another home</li>
+<li><code>codex itself is installed in …</code>: codex lies in a location the policy
+denies. Install it elsewhere, with npm for example</li>
+<li><code>leaves GH_TOKEN set</code>: take the variable out of <code>shell_environment_policy</code>
+in your codex config, or out of the file your shell reads at every start</li>
+<li>a variable whose name starts with <code>CODEX_EXEC_SERVER_</code> (such as
+<code>CODEX_EXEC_SERVER_URL</code> or <code>CODEX_EXEC_SERVER_NOISE_REGISTRY_URL</code>), or an
+<code>environments.toml</code>: the leaf's commands could run elsewhere. Unset the
+variable, or move the file, for the flow</li>
+</ul>
+<p><strong>A codex reviewer's command is refused because it asked to leave the
+sandbox.</strong> That is by design: a confined codex leaf is granted no escalation.
+For Docker or <code>api.github.com</code> set <code>[leaves.sandbox] network_access = true</code>
+(<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>).</p>
 <p><strong>A Check leaf runs Claude Code but is not confined.</strong> Under <code>generic</code>,
 <code>other</code> or a family name of your own, the harness detects only the shapes
 docs 05 lists. An unlisted wrapper around Claude Code is not detected: it

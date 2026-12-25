@@ -340,9 +340,10 @@ reviewer) run unattended. How far each is confined depends on its family and
 its <code>argv</code>: the builder as
 <a href="/guide/04-do.html#where-the-builder-writes-and-what-holds-do-back-issue-976">step 04</a>
 describes; a Claude reviewer always in <a href="/guide/05-check.html#the-leaf-sandbox">the leaf sandbox</a>;
-a Codex one, like Wyrd's, in Codex's own <code>--sandbox workspace-write</code> because its
-<code>argv</code> says so. The harness does not check that a Codex or Gemini reviewer
-switched its sandbox on. <code>pdca doctor</code> tells you before a run when a host
+a Codex one, like Wyrd's, in Codex's own sandbox under
+<a href="/guide/05-check.html#the-codex-leafs-own-policy">a policy the harness gives it</a> and tries
+before each run. The harness does not check that a Gemini reviewer switched its
+sandbox on. <code>pdca doctor</code> tells you before a run when a host
 cannot start a sandbox, and reports a reviewer whose posture is weaker than the
 harness's own.</p>
 <p>Two details of Wyrd's shape are worth copying. <code>model</code> and <code>effort</code> are harness

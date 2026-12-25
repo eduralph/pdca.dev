@@ -469,7 +469,7 @@ sign-off and the publisher in Check; <code>act</code> in Act. Keys every leaf ta
 </tr>
 <tr>
 <td><code>family</code></td>
-<td><code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>other</code>, or any name with a <code>[families.&lt;name&gt;]</code> profile; unknown names get the generic profile. Drives grounding flags, role injection and the STOP guard. A Check reviewer or advisory differs: with no family it is <code>claude</code>; under <code>claude</code> an <code>argv</code> the harness cannot confine is not run; under any other name except <code>codex</code> and <code>gemini</code>, an <code>argv</code> it can confine is confined on the generic profile (<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</td>
+<td><code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>other</code>, or any name with a <code>[families.&lt;name&gt;]</code> profile; unknown names get the generic profile. Drives grounding flags, role injection and the STOP guard. A Check reviewer or advisory differs: with no family it is <code>claude</code>; under <code>claude</code> or <code>codex</code> an <code>argv</code> the harness cannot confine is not run (<a href="/guide/05-check.html#the-codex-leafs-own-policy">05</a> for codex); under any other name except <code>gemini</code>, an <code>argv</code> in one of the claude shapes is confined on the generic profile (<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</td>
 </tr>
 <tr>
 <td><code>interactive</code></td>
@@ -575,7 +575,7 @@ sign-off and the publisher in Check; <code>act</code> in Act. Keys every leaf ta
 <tr>
 <td><code>[leaves.sandbox]</code></td>
 <td><code>unsandboxed_commands</code> (claude), <code>network_access</code> (codex), <code>posture_reason</code></td>
-<td>What a Check leaf may reach outside its sandbox: named commands for a Claude leaf, the whole socket layer for a Codex leaf. <code>posture_reason</code> records why you accept a reviewer sandbox weaker than the harness's own; <code>pdca doctor</code> then shows that leaf's required posture row as a warning (<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>). One table, all keys (<a href="/guide/05-check.html#docker-backed-conformance-gates-opt-in">05</a>).</td>
+<td>What a Check leaf may reach outside its sandbox: named commands for a Claude leaf, the whole socket layer for a Codex leaf (its credential deny stays). <code>posture_reason</code> records why you accept a reviewer sandbox weaker than the harness's own; <code>pdca doctor</code> then shows that leaf's required posture row as a warning (<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>). One table, all keys (<a href="/guide/05-check.html#docker-backed-conformance-gates-opt-in">05</a>).</td>
 </tr>
 </tbody>
 </table>

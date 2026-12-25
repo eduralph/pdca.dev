@@ -396,7 +396,11 @@ reach in any state, so 0.60 narrowed what each leaf can reach and what the drive
 <td>Always under the seeded policy: sandbox on and fail-closed, the named credential locations and environment tokens denied to sandboxed commands (#935, #936). A command named in <code>[leaves.sandbox].unsandboxed_commands</code> runs outside it; <code>pdca doctor</code> flags that.</td>
 </tr>
 <tr>
-<td>reviewer, advisory (codex, gemini)</td>
+<td>reviewer, advisory (codex)</td>
+<td>Codex's own sandbox, under a permission profile the harness puts on the argv: the same credential locations and tokens denied to its commands, no approval asked for. <code>codex sandbox</code> must show before each spawn that the profile holds, or the leaf does not run (#981). <code>[leaves.sandbox].network_access</code> opens its network; <code>pdca doctor</code> flags that.</td>
+</tr>
+<tr>
+<td>reviewer, advisory (gemini)</td>
 <td>The vendor's own sandbox. <code>pdca doctor</code> fails its &quot;reviewer sandbox posture&quot; row until <code>posture_reason</code> records why that is accepted (#917).</td>
 </tr>
 <tr>
@@ -412,10 +416,12 @@ repository holds, and nothing scans a brief, a review or a PR description for it
 <p>The sign-off session can edit §9, but what it leaves there is never believed: the driver puts
 §9 back once the session ends, and only <code>signoff.record</code>, after C6, records an outcome
 (ADR-0025, #710).</p>
-<p><strong>[OPEN]</strong> known gaps: the interactive leaves have no OS sandbox (#551); non-claude Check
-leaves are not confined by the harness (#981, #982); bundle files carry no provenance, and a
-driver killed outright during a sign-off session cannot put §9 back (#854). All but #551 are
-on 0.61; proposal 0006 (draft) gives each agent its own least-privilege identity.</p>
+<p><strong>[OPEN]</strong> known gaps: the interactive leaves have no OS sandbox (#551); a gemini, antigravity
+or custom-family Check leaf is not confined by the harness (#982); bundle files carry no
+provenance, and a driver killed outright during a sign-off session cannot put §9 back (#854).
+All but #551 are on 0.61; proposal 0006 (draft) gives each agent its own least-privilege
+identity. A codex Check leaf is not given the read denies the operator wrote into their own
+codex or Claude Code configuration (docs 05).</p>
 
     </article>
   </main>

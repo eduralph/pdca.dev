@@ -318,6 +318,18 @@ harness-repo maintenance in a separate worktree
 <p><strong><code>publish: checkout not found: &lt;repo&gt; — …</code>.</strong> The target repo's checkout is not
 at the sibling default <code>../&lt;repo-last-segment&gt;</code>. Map it in
 <code>[publisher.checkouts]</code> (<a href="/guide/09-configuration-reference.html#publisher-and-the-contribution-model">09</a>).</p>
+<p><strong><code>publish: refusing to publish into &lt;checkout&gt;: the driver cannot tell that its git configuration and hooks are as they were before the publisher session.</code></strong>
+Something changed them while a publisher session was open: the leaf, or you in
+another terminal. The lines below name each file and, for configuration, the
+key. Undo the change and publish again. If it is yours, delete the record the
+message names instead (<a href="/guide/03-plan.html#stop-discipline">03</a>, 6). Look it over first:
+after that, publish's own git runs what is there with your forge credential.</p>
+<p><strong><code>publish: refusing to publish into &lt;checkout&gt;: staged there, but not in its work tree:</code></strong> The files listed are in the index only: deleted again after <code>git add</code>, or a
+change to one that a sparse checkout leaves out. You may have staged them, or a
+publisher session. Publish stashes your changes and restores them afterwards, so git
+would write these out, and run one that is a hook. <code>git show :&lt;file&gt;</code> shows you one.
+Commit those that are yours, take any other out with <code>git reset -- &lt;file&gt;</code>, and
+publish again (<a href="/guide/03-plan.html#stop-discipline">03</a>, 6).</p>
 <p><strong>Publish refused the push on a host-CI row or the contribution check.</strong> A
 <code>[gates].host_ci</code> command failed against the exact base to be pushed, or the PR
 body lacks a <code>**User impact:**</code> opener, or the commit message or PR body lacks

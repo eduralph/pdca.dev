@@ -401,7 +401,7 @@ reach in any state, so 0.60 narrowed what each leaf can reach and what the drive
 </tr>
 <tr>
 <td>publisher</td>
-<td>The forge and git variables the driver knows of are removed and their config lookups redirected; a copy of the target with no remote (#931, #932). Not sandboxed: it keeps its model login, other credentials under other names, and the home directory.</td>
+<td>The forge and git variables the driver knows of are removed and their config lookups redirected; a copy of the target with no remote (#931, #932). Not sandboxed: it keeps its model login, other credentials under other names, and the home directory, and it can reach the real checkout by its path. Publish therefore refuses a checkout whose git configuration or hooks changed while a publisher session was open (#933). The driver's other git in that checkout does not check this.</td>
 </tr>
 </tbody>
 </table>

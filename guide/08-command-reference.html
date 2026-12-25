@@ -309,7 +309,9 @@ accept that publishes, the exit code is publish's. Covered in:
 line for a dependent), apply the patch, run the <code>host_ci</code> rows and the
 contribution check against the drafted commit message and PR body, push, open a
 <strong>draft</strong> PR, write <code>publish.json</code>. A failing host-CI row or contribution check
-refuses the push.</p>
+refuses the push. So does a checkout whose git configuration or hooks changed while
+a publisher session was open, and one with a file staged that is not in its work
+tree; the message says what to do (<a href="/guide/03-plan.html#stop-discipline">03</a>, 6).</p>
 <table>
 <thead>
 <tr>

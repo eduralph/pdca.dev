@@ -212,6 +212,34 @@ warning, and every Check adds a §6 row saying the review was not independent
 across the upgrade gets one §6 row that blocks accept, whatever the families, the next
 time its summary is assembled: &quot;no reviewer record goes with this review&quot;. Setting
 <code>family</code> does not clear it. Confirm by hand which vendors ran, then tick it.</p>
+<p><strong>A codex Check leaf that turns its sandbox off is refused (issue #981).</strong> The
+harness now runs a codex reviewer or <code>[[leaves.advisory]]</code> under a policy of its own,
+which keeps your credentials from the commands the leaf runs. The template's <code>argv</code>
+needs no edit. One that turns the sandbox off or could replace that policy is refused:
+<code>--dangerously-bypass-approvals-and-sandbox</code>, <code>--yolo</code>, <code>--sandbox danger-full-access</code>,
+<code>--profile</code> and others (<a href="/guide/05-check.html#the-codex-leafs-own-policy">05</a> lists what an
+<code>argv</code> may hold). A refused leaf does not start and never falls back to running
+unconfined, so the bundle gets no review from it, and §6 says so. Give the reviewer
+this <code>argv</code> in <code>pdca.toml</code>, and each codex <code>[[leaves.advisory]]</code> the same:</p>
+<pre><code class="language-toml">[leaves.reviewer]
+argv = [&quot;codex&quot;, &quot;exec&quot;, &quot;--sandbox&quot;, &quot;workspace-write&quot;, &quot;--skip-git-repo-check&quot;]
+</code></pre>
+<p>What changes for a leaf that ran without a sandbox:</p>
+<ul>
+<li>No command can leave the sandbox, and codex has no exemption for a single command. A
+check that needs Docker or the network needs <code>[leaves.sandbox] network_access = true</code>,
+which opens the network to every command the leaf runs
+(<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>). <code>pdca doctor</code> then
+fails the leaf's sandbox posture row until <code>[leaves.sandbox] posture_reason</code> records
+why you accept that.</li>
+<li><code>gh</code> has no login inside the sandbox, with or without that key.</li>
+<li>The host needs a codex that knows permission profiles, and must be able to start
+codex's sandbox. On native Windows that means running the flow under WSL2.</li>
+</ul>
+<p>Step 4's <code>pdca doctor</code> tries the policy with each of these leaves' own codex and exits 1
+on one that would be refused, naming the cause; <a href="/guide/11-troubleshooting.html">11</a> says what to
+do about each. A <code>posture_reason</code> does not accept a refused leaf. Run it before the first
+real cycle.</p>
 <p><strong>Merge mode refuses fork PRs (issue #806).</strong> An operator who used
 <code>wave_mode = &quot;merge&quot;</code> to merge fork PRs into an upstream they hold merge rights on
 is now refused, and merges those PRs by hand.</p>

@@ -375,12 +375,27 @@ variable, or move the file, for the flow</li>
 sandbox.</strong> That is by design: a confined codex leaf is granted no escalation.
 For Docker or <code>api.github.com</code> set <code>[leaves.sandbox] network_access = true</code>
 (<a href="/guide/05-check.html#the-codex-leaf-reaches-docker-a-different-way">05</a>).</p>
+<p><strong>§6 says a gemini, generic or custom-family Check leaf did not run, and its
+error log says &quot;the harness cannot confine a leaf of family&quot;.</strong> It would have
+re-run the bundle's code with your credentials in reach, and nothing records
+that you accept that. Run it as a claude or codex leaf, or set
+<code>[leaves.sandbox] posture_reason</code>, then re-run
+(<a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">05</a>). A log that says the
+harness &quot;could not record&quot; in a <code>check-unconfined-*.json</code>, or &quot;could not
+remove&quot; one, gives the cause, usually a permission. Fix that, remove the file,
+then re-run.</p>
+<p><strong>§6 says a Check leaf &quot;ran unconfined&quot;.</strong> The harness could not confine it,
+and your <code>posture_reason</code>, which the row quotes, accepted that. Check that the
+reason holds for this patch, then tick the row. It comes back in every Check
+until that leaf is a claude or codex one
+(<a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">05</a>). &quot;May have run
+unconfined&quot; means that Check recorded that it was about to start the leaf, and
+nothing says whether it did. &quot;Its confinement is not known&quot; means that the
+leaf's record could not be read. Read both as a leaf that ran unconfined.</p>
 <p><strong>A Check leaf runs Claude Code but is not confined.</strong> Under <code>generic</code>,
 <code>other</code> or a family name of your own, the harness detects only the shapes
-docs 05 lists. An unlisted wrapper around Claude Code is not detected: it
-runs as before, seeded the credential deny but no grant and no
-<code>--setting-sources</code>, unless your <code>[families.&lt;name&gt;]</code> table sets a
-<code>settings_scope_argv</code>, which keeps the grants and flag it had before. A
+docs 05 lists. An unlisted wrapper around Claude Code is not one, so without a
+<code>posture_reason</code> the leaf is refused, and with one it runs unconfined. A
 stderr warning says so when its <code>argv</code> names Claude Code. Set
 <code>family = &quot;claude&quot;</code> on it, or drop its <code>family</code>
 (<a href="/guide/05-check.html#the-leaf-sandbox">05</a>).</p>

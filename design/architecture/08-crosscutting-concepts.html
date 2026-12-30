@@ -411,8 +411,8 @@ reach in any state, so 0.60 narrowed what each leaf can reach and what the drive
 <td>Codex's own sandbox, under a permission profile the harness puts on the argv: the same credential locations and tokens denied to its commands, no approval asked for. <code>codex sandbox</code> must show before each spawn that the profile holds, or the leaf does not run (#981). <code>[leaves.sandbox].network_access</code> opens its network; <code>pdca doctor</code> flags that.</td>
 </tr>
 <tr>
-<td>reviewer, advisory (gemini)</td>
-<td>The vendor's own sandbox. <code>pdca doctor</code> fails its &quot;reviewer sandbox posture&quot; row until <code>posture_reason</code> records why that is accepted (#917).</td>
+<td>reviewer, advisory (gemini, or another family whose argv the harness has no policy for)</td>
+<td>None from the harness, so it is not run until <code>[leaves.sandbox].posture_reason</code> records why that is accepted (#982); <code>pdca doctor</code> fails its &quot;reviewer sandbox posture&quot; row until then (#917). An accepted one is recorded in the bundle before it is spawned, and §6 says from that record that it ran unconfined.</td>
 </tr>
 <tr>
 <td>publisher</td>
@@ -430,8 +430,9 @@ repository holds, and nothing scans a brief, a review or a PR description for it
 <p>A driver killed outright during the session cannot put §9 back. The record it wrote before the
 session then holds the bundle for every later command, if §9 changed (ADR-0026, #1296).</p>
 <p><strong>[OPEN]</strong> known gaps: the interactive leaves have no OS sandbox (#551); a gemini, antigravity
-or custom-family Check leaf is not confined by the harness (#982); bundle files carry no
-provenance, with what that leaves open in <a href="#81-the-bundle">§8.1</a> (#1289).
+or custom-family Check leaf an operator accepts runs without harness confinement, and §6 says so
+from a bundle file such a leaf could write to as well (#982); bundle files carry no provenance,
+with what that leaves open in <a href="#81-the-bundle">§8.1</a> (#1289).
 Proposal 0006 (draft) gives each agent its own least-privilege
 identity. A codex Check leaf is not given the read denies the operator wrote into their own
 codex or Claude Code configuration (docs 05).</p>

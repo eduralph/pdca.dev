@@ -718,7 +718,9 @@ installed, or a script whose <code>#!</code> line names an interpreter that is n
 kernel executes), fails the Do as it does unbounded, and so does a wrapper that exits before
 it runs the probe, interactive or not. A script whose <code>#!/usr/bin/env</code> line names a command
 the builder's <code>PATH</code> lacks is looked for before either spawn, since <code>env</code> itself would
-start. In each case a reused lane goes back on the branch it held (<a href="/guide/04-do.html">04</a>, #1052).</p>
+start. In each case a reused lane goes back on the branch it held (<a href="/guide/04-do.html">04</a>, #1052).
+A Check leaf that runs unconfined starts through the same probe, so that §6 says it ran only
+if its command did (<a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">05</a>, #982).</p>
 <h3 id="waves-in-execution">Waves in execution</h3>
 <p><a href="/guide/03-plan.html#ordering-and-routing-the-batch">Step 03</a> covers <em>declaring</em> the
 shape — <code>Depends on</code> / <code>Conflicts with</code> on the brief. This is what the driver

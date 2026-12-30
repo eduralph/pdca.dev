@@ -250,8 +250,24 @@ codex's sandbox. On native Windows that means running the flow under WSL2.</li>
 </ul>
 <p>Step 4's <code>pdca doctor</code> tries the policy with each of these leaves' own codex and exits 1
 on one that would be refused, naming the cause; <a href="/guide/11-troubleshooting.html">11</a> says what to
-do about each. A <code>posture_reason</code> does not accept a refused leaf. Run it before the first
-real cycle.</p>
+do about each. A <code>posture_reason</code> does not accept a refused codex leaf. Run it before the
+first real cycle.</p>
+<p><strong>A Check leaf the harness cannot confine is refused, or §6 says it ran unconfined (issue
+#982).</strong> This is about a reviewer or <code>[[leaves.advisory]]</code> of family <code>gemini</code>, and one of
+family <code>generic</code>, <code>other</code> or a name of your own whose <code>argv</code> is not a Claude Code command the
+harness confines. It used to run with everything you can read, and the bundle did not say so.</p>
+<ul>
+<li><strong>With no <code>[leaves.sandbox] posture_reason</code></strong> it no longer runs: the bundle gets no review
+from it, and §6 says &quot;leaf did not run&quot;. Run it as a claude or codex leaf, or record why you
+accept it. Step 4's <code>pdca doctor</code> exits 1 on such a leaf and says that Check will not run it.</li>
+<li><strong>With a <code>posture_reason</code> already set</strong>, for <code>network_access</code> say, nothing is refused: that
+reason now also accepts this leaf, and it runs as before. The one sign is an open §6 row per
+such leaf in every Check, naming it, saying it ran unconfined and quoting the reason; accept
+waits until you tick it. If the reason was not meant for that leaf, move the leaf to claude or
+codex, or reword the reason so that it covers both.</li>
+</ul>
+<p>A review filed before the upgrade gets no such row, whichever leaf wrote it: nothing recorded
+then how it ran (<a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">05</a>).</p>
 <p><strong>Merge mode refuses fork PRs (issue #806).</strong> An operator who used
 <code>wave_mode = &quot;merge&quot;</code> to merge fork PRs into an upstream they hold merge rights on
 is now refused, and merges those PRs by hand.</p>

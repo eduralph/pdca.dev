@@ -114,7 +114,7 @@ flowchart LR
 <tr>
 <td>0.61</td>
 <td>Security and evidence provenance</td>
-<td>Provenance for bundle evidence (#854); the publisher loses its remaining credentials; codex and other non-claude Check leaves are confined (#981, #982); the prior-art check moves from Check to Plan (#575); the sign-off model cannot write §9 (#710)</td>
+<td>Evidence that a run was killed over, or could not put right, holds its bundle for every command (#1287, ADR-0026); the publisher loses its remaining credentials; codex and other non-claude Check leaves are confined (#981, #982); the prior-art check moves from Check to Plan (#575); the sign-off model cannot write §9 (#710)</td>
 <td>Quality goal 1; risks R1, R10, R11</td>
 </tr>
 <tr>
@@ -271,7 +271,8 @@ protocol is step 5, which no longer precedes them.</li>
 </ul>
 <h2 id="95-where-to-start-contributing">9.5 Where to start contributing</h2>
 <ul>
-<li>The 0.61 issues, starting with #710 (sign-off can write §9) and #854 (evidence provenance).</li>
+<li>The 0.61 issues. #710 (sign-off can write §9) and the hold for an unfinished beat (#1287) are
+built. A write after the driver's last comparison is still open (#1289).</li>
 <li>The follow-ups in 0.61.2 – 0.61.6: each names the 0.60 fix it follows.</li>
 <li>#717 (compute or drop <code>Confidence</code>) is self-contained.</li>
 <li>Read ADR-0003 to ADR-0006 before touching the accept path, and

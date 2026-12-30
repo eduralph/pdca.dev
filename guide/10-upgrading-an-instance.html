@@ -217,6 +217,12 @@ changed, whether a row did that or you did since then, by ticking a box in <code
 <a href="/guide/11-troubleshooting.html#a-bundle-stops-where-you-did-not-expect">11</a> says how to release it.
 So can one whose builder or sizer was killed, and one whose Do was refused with something
 left in it that was not undone, which a re-run used to build on or believe (issue #1295).
+Every command respects that now (issue #1297). <code>pdca flow</code> drives none of the ids if one of
+them is held. <code>publish</code>, <code>revert</code>, <code>revalidate</code>, <code>split</code>, <code>try</code>, <code>waves</code> and <code>cleanup</code> refuse
+such a bundle and exit 1. In merge and none mode, one held bundle keeps the others from being
+published until you release it. And <code>publish</code> sends only the commit message and the PR body that
+passed your contribution check (T4): one that rewrites either of them every time it runs now
+stops the publish, so let it leave a text alone that is in order.
 Nothing needs migrating, but if you keep your own <code>.gitignore</code>, add <code>.unfinished-beats/</code>.</p>
 <p><strong>A codex Check leaf that turns its sandbox off is refused (issue #981).</strong> The
 harness now runs a codex reviewer or <code>[[leaves.advisory]]</code> under a policy of its own,

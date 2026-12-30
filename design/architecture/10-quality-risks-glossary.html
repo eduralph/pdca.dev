@@ -69,7 +69,7 @@ inline.</p>
 <td>Q1</td>
 <td>Integrity of the accept</td>
 <td>A leaf writes <code>- Outcome: accepted</code> into §9</td>
-<td>Refused; the bundle stays AWAITING_SIGNOFF. A builder's or a sizer's write into the bundle is caught since 0.60, with the limits Q8 gives. §9 is put back once the sign-off session ends, so what it writes there never decides state (ADR-0025, #710); a driver killed during the session is #854.</td>
+<td>Refused; the bundle stays AWAITING_SIGNOFF. A builder's or a sizer's write into the bundle is caught since 0.60, with the limits Q8 gives. §9 is put back once the sign-off session ends, so what it writes there never decides state (ADR-0025, #710). If the driver is killed during the session, or during a gate run whose row planted an accept, the bundle reads <code>HELD</code> and no command goes on with it until a human releases it (ADR-0026, #1294 to #1297).</td>
 </tr>
 <tr>
 <td>Q2</td>
@@ -111,7 +111,7 @@ inline.</p>
 <td>Q8</td>
 <td>Integrity of the accept</td>
 <td>A builder writes <code>check-gates.json</code> and an accepted <code>SUMMARY.md</code></td>
-<td>In its output directory they are ignored: only Do's files are copied in, and the Do goes on. In the bundle itself the build is refused (#976), and the files are not cleaned up: they stay as a hold on every later Do until a human moves them out, and until then the state the bundle reads (it can be COMPLETE) is not to be trusted.</td>
+<td>In its output directory they are ignored: only Do's files are copied in, and the Do goes on. In the bundle itself the build is refused (#976), and the files are not cleaned up: the bundle reads <code>HELD</code> for every command until a human moves them out, or deletes the record that holds it (ADR-0026). The same goes if the driver is killed before it has looked.</td>
 </tr>
 <tr>
 <td>Q9</td>
@@ -213,8 +213,8 @@ inline.</p>
 <tr>
 <td>R11</td>
 <td>Evidence has no provenance</td>
-<td>File ownership is enforced around Do and the sizer; a gate script or a later leaf can still write a file the driver reads as evidence</td>
-<td>#854 (0.61)</td>
+<td>File ownership is enforced around Do, the sizer, the gate rows and, for §9, the sign-off session, also after a killed driver (ADR-0026). Open: a write after the last comparison, a write into another bundle, a row that edits the record, and who approved a tick or a decision</td>
+<td>#1289 for the first; the others have no issue yet</td>
 </tr>
 <tr>
 <td>R12</td>
@@ -333,7 +333,7 @@ inline.</p>
 </tr>
 <tr>
 <td>Hold</td>
-<td>Leaving one bundle, and what depends on it, out of the run's further work while the rest goes on. A bundle can be held after accept or before it is built. A run that held one exits 3, or 1 if another bundle failed.</td>
+<td>Leaving one bundle, and what depends on it, out of the run's further work while the rest goes on. A bundle can be held after accept or before it is built. A run that held one exits 3, or 1 if another bundle failed. A bundle that reads <code>HELD</code> is held for every command, not one run: its files changed in a beat that was left unfinished. That ends when a human puts them right or deletes the record (ADR-0026).</td>
 </tr>
 <tr>
 <td>Instance</td>

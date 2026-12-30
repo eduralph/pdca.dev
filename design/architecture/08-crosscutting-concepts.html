@@ -58,9 +58,16 @@ and parallel execution in operating detail. Open questions are marked <strong>[O
 <code>patch.diff</code>, <code>build-notes.md</code>, <code>check-gates.json</code>, <code>check-review.md</code>, <code>SUMMARY.md</code>,
 <code>publish.json</code> and the iteration archives — are the whole state (ADR-0003).</p>
 <p>Every bundle file has exactly one owner: Plan, Do, the driver, Check or sign-off
-(<code>state.EVIDENCE_OWNERS</code>, <code>state.py:228</code>). A file counts as evidence only if its owner wrote
-it. <strong>[OPEN]</strong> the owner is enforced around Do and the sizer only; the files themselves carry
-no provenance yet (#854, 0.61).</p>
+(<code>state.EVIDENCE_OWNERS</code>, <code>state.py:257</code>). A file counts as evidence only if its owner wrote
+it. The driver enforces that around the four processes that can write a bundle and are not the
+driver: the builder, a sizer pass, the gate rows, and the sign-off session for §9. Each has a
+record on disk while its comparison is owed, and a bundle that changed meanwhile is held for every
+command (ADR-0026, #1294 to #1297).</p>
+<p><strong>[OPEN]</strong> The files carry no provenance of their own, so these stay open: a write after the
+driver's last comparison (#1289); a write into another bundle than the one the process was started
+for, unless an unconfined builder made it and the Do lived to see it (#1038); a gate row that
+rewrites or removes the record, as rows run as the driver's own user; and who approved a §6 tick or
+a decision that a session wrote.</p>
 <h2 id="82-beats-and-leaves">8.2 Beats and leaves</h2>
 <p>There are exactly four beats: Plan, Do, Check, Act. Review, sign-off and publish are <em>steps</em>
 of Check, not beats. A <strong>leaf</strong> is a point inside a beat where a model runs. A beat can hold
@@ -420,10 +427,12 @@ repository holds, and nothing scans a brief, a review or a PR description for it
 <p>The sign-off session can edit §9, but what it leaves there is never believed: the driver puts
 §9 back once the session ends, and only <code>signoff.record</code>, after C6, records an outcome
 (ADR-0025, #710).</p>
+<p>A driver killed outright during the session cannot put §9 back. The record it wrote before the
+session then holds the bundle for every later command, if §9 changed (ADR-0026, #1296).</p>
 <p><strong>[OPEN]</strong> known gaps: the interactive leaves have no OS sandbox (#551); a gemini, antigravity
 or custom-family Check leaf is not confined by the harness (#982); bundle files carry no
-provenance, and a driver killed outright during a sign-off session cannot put §9 back (#854).
-All but #551 are on 0.61; proposal 0006 (draft) gives each agent its own least-privilege
+provenance, with what that leaves open in <a href="#81-the-bundle">§8.1</a> (#1289).
+Proposal 0006 (draft) gives each agent its own least-privilege
 identity. A codex Check leaf is not given the read denies the operator wrote into their own
 codex or Claude Code configuration (docs 05).</p>
 

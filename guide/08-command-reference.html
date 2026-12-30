@@ -167,8 +167,10 @@ is a single cycle; several ids run as <a href="/guide/07-crosscutting.html#waves
 briefing any unbriefed id in one shared Plan session first; no ids plus
 <code>--from-csv</code> lets the planner pick the batch from the export. A split parent in
 the set hands its children to the run (<a href="/guide/07-crosscutting.html#size--split">07</a>).
-Re-issuing the same command resumes a run that stopped. A bundle that reads <code>HELD</code> is
-named and not driven (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).</p>
+Re-issuing the same command resumes a run that stopped. If one of the ids reads <code>HELD</code>,
+the run drives none of them, says why on one line and exits 1. A held bundle that the run
+only comes across (in a <code>--from-csv</code> batch, or as a split's child) is named and left out,
+and the rest goes on (<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>).</p>
 <table>
 <thead>
 <tr>
@@ -230,7 +232,11 @@ target, checked for each bundle the run accepted and each finished id it names,
 so the same command exits 3 again until that bundle is published
 (<a href="/guide/07-crosscutting.html#waves-in-execution">07</a>). That re-check belongs to
 <code>pdca flow &lt;ids&gt;</code>: a <code>--from-csv</code> sweep resumes in-flight bundles only and never
-sees a COMPLETE one.</p>
+sees a COMPLETE one. A run that had to stop at a bundle for the record of an
+unfinished beat exits 1, whatever state that bundle reads. So does a run at whose
+end one of its bundles reads <code>HELD</code>: its last lines name that bundle, the record
+and how to release it
+(<a href="/guide/11-troubleshooting.html#a-bundle-stops-where-you-did-not-expect">11</a>).</p>
 <p>Covered in: <a href="/guide/#the-whole-cycle-in-one-command">index</a>, <a href="/guide/03-plan.html#how-to-use">03</a>,
 <a href="/guide/07-crosscutting.html#waves-in-execution">07</a>.</p>
 <h3 id="pdca-run--one-issue-one-halted-state"><code>pdca run</code> — one issue, one halted state</h3>
@@ -258,7 +264,9 @@ Covered in: <a href="/guide/02-rehearse-offline.html">02</a>.</p>
 its <code>brief.md</code>, so the bundle starts <code>PLANNED</code>. The flag is required: to start
 from a ticket, use <code>flow &lt;id&gt;</code>, which plans. This bypasses the planner leaf and
 its advisory review, so it is for the offline toy brief, for hand-authored
-briefs, and for tests. Covered in: <a href="/guide/02-rehearse-offline.html">02</a>, <a href="/guide/03-plan.html#how-to-use">03</a>.</p>
+briefs, and for tests. If a bundle stood there before and left the record of an
+unfinished beat, that record is removed first; if it cannot be, no bundle is made and
+the command exits 1. Covered in: <a href="/guide/02-rehearse-offline.html">02</a>, <a href="/guide/03-plan.html#how-to-use">03</a>.</p>
 <h3 id="pdca-signoff--record-the-human-verdict-9"><code>pdca signoff</code> — record the human verdict (§9)</h3>
 <pre><code>usage: pdca signoff [-h] (--accept | --iterate-do | --iterate-plan |
                     --discontinue) [--by BY] [--delta DELTA] [--no-publish]
@@ -320,7 +328,15 @@ contribution check against the drafted commit message and PR body, push, open a
 <strong>draft</strong> PR, write <code>publish.json</code>. A failing host-CI row or contribution check
 refuses the push. So does a checkout whose git configuration or hooks changed while
 a publisher session was open, and one with a file staged that is not in its work
-tree; the message says what to do (<a href="/guide/03-plan.html#stop-discipline">03</a>, 6).</p>
+tree; the message says what to do (<a href="/guide/03-plan.html#stop-discipline">03</a>, 6). What is
+committed and sent are the message and the body that passed the contribution check: if
+one of them changes while it runs, it runs once more, and refuses the push if that
+happens again.</p>
+<p>A bundle that reads <code>HELD</code> is not published, nor its <code>--dry-run</code> printed: one line says
+why, and the exit code is 1. It is 1 too if the push is done, but the bundle is held by
+then or <code>publish.json</code> could not be written: the line says that it is done and what to do.
+While any bundle is held, merge and none mode also refuse to publish the others
+(<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>).</p>
 <table>
 <thead>
 <tr>
@@ -354,7 +370,9 @@ tree; the message says what to do (<a href="/guide/03-plan.html#stop-discipline"
 <p>Commits every bundle whose cycle is over — <code>COMPLETE</code>, <code>DISCONTINUED</code>,
 <code>RESOLVED</code> — as one batch commit; with <code>[records] mode = &quot;pr&quot;</code> it pushes a
 <code>records/&lt;date&gt;</code> branch and opens one draft PR instead. A named id that is not
-terminal is excluded, loudly. Needs the <code>[records]</code> table in <code>pdca.toml</code>; once
+terminal is excluded, loudly; so is one that reads <code>HELD</code>, with the record that holds
+it, and the exit code is what it is without that one
+(<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>). Needs the <code>[records]</code> table in <code>pdca.toml</code>; once
 enabled, publish triggers it too. <code>--dry-run</code> prints the plan. Covered in:
 <a href="/guide/05-check.html#publishing-the-accepted-change">05</a>.</p>
 <h3 id="pdca-revert--undo-a-published-contribution"><code>pdca revert</code> — undo a published contribution</h3>
@@ -363,7 +381,12 @@ enabled, publish triggers it too. <code>--dry-run</code> prints the plan. Covere
 <p>Reads the bundle's <code>publish.json</code>: a <strong>merged</strong> PR gets a draft revert PR that
 reverse-applies the bundle's own <code>patch.diff</code> onto the base; an <strong>open</strong> PR is
 withdrawn (<code>gh pr close --delete-branch</code>). The revert PR stays a draft for you.
-<code>--by</code> is recorded in <code>revert.json</code>. Covered in: <a href="/guide/05-check.html#publishing-the-accepted-change">05</a>.</p>
+<code>--by</code> is recorded in <code>revert.json</code>. Nothing is undone for a bundle that reads <code>HELD</code>, as
+its <code>publish.json</code> and <code>patch.diff</code> are no evidence then: one line says why, and the exit
+code is 1 (<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>). It is 1 too if the PR was
+closed or the revert PR opened, but the bundle is held by then or <code>revert.json</code> could not be
+written: the line says that it is done and what to do. Covered in:
+<a href="/guide/05-check.html#publishing-the-accepted-change">05</a>.</p>
 <h2 id="look-at-state">Look at state</h2>
 <h3 id="pdca-status--the-dashboard-also-bare-pdca"><code>pdca status</code> — the dashboard (also bare <code>pdca</code>)</h3>
 <pre><code>usage: pdca status [-h] [issue_id]
@@ -388,7 +411,8 @@ verdicts in. Exit 0.</p>
 <p>Prints the dependency-wave plan <code>flow</code> would run for the given ids (none: every
 in-flight briefed bundle) without building anything. An unschedulable graph — a
 cycle, an unresolved <code>Depends on</code>, a <code>Merges with</code> group under merge mode — is
-reported as <code>unschedulable:</code> with exit 1. Covered in:
+reported as <code>unschedulable:</code> with exit 1. So is an id that reads <code>HELD</code>, with the line
+that says why; with no ids, held bundles are left out. Covered in:
 <a href="/guide/03-plan.html#ordering-and-routing-the-batch">03</a>, <a href="/guide/07-crosscutting.html#waves-in-execution">07</a>.</p>
 <h3 id="pdca-size--the-a-priori-size-estimate"><code>pdca size</code> — the a-priori size estimate</h3>
 <pre><code>usage: pdca size [-h] [issue_ids ...]
@@ -407,7 +431,9 @@ order), materializes the child bundles, rewrites the proposal's sibling labels
 to real ids, writes <code>split-lineage.json</code> everywhere, and closes the parent with
 <code>close-disposition</code> = <code>split</code>. Acceptance is transactional: everything is
 validated before any issue is filed or file written. A bundle already two
-splits deep is refused unless <code>--force</code>. Normally the planner runs both from
+splits deep is refused unless <code>--force</code>. So is one that reads <code>HELD</code>, in both halves
+and with <code>--force</code> too: one line says why, no issue is filed, and the exit code is 1
+(<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>). Normally the planner runs both from
 inside the Plan session. Covered in: <a href="/guide/07-crosscutting.html#the-split">07</a>.</p>
 <h2 id="gates-and-checks">Gates and checks</h2>
 <h3 id="pdca-gates--run-the-deterministic-check-gates"><code>pdca gates</code> — run the deterministic Check gates</h3>
@@ -458,7 +484,8 @@ decision stands, and a changed result in either direction is a signal, not a
 verdict. A gating row that was <code>pass</code> and is now <code>fail</code> is a <code>regression</code>; one
 that was already gating when it passed and is now <code>unverifiable</code> is
 <code>lost_verification</code>, with its own verdict line: the gate can no longer verify
-what the frozen record says passed.</p>
+what the frozen record says passed. On a bundle that reads <code>HELD</code> no gate runs, one line
+says why, and the exit code is 1 (<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>).</p>
 <h3 id="pdca-drift--which-published-patches-no-longer-apply"><code>pdca drift</code> — which published patches no longer apply</h3>
 <pre><code>usage: pdca drift [-h] [--no-fetch]
 </code></pre>
@@ -473,7 +500,8 @@ that need a rebase. Report-only: it mutates nothing and re-decides nothing.
 project's <code>[manual_test].cmd</code> from it, inheriting your terminal, with no
 timeout — you quit the app to return. Advisory: it changes nothing in the
 bundle. Needs <code>[driver].worktree</code> on and a configured command; otherwise it
-prints a hint. Covered in: <a href="/guide/05-check.html#trying-the-build-by-hand--pdca-try-id">05</a>.</p>
+prints a hint. The patch of a bundle that reads <code>HELD</code> is not run: one line says why, and
+the exit code is 1 (<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>). Covered in: <a href="/guide/05-check.html#trying-the-build-by-hand--pdca-try-id">05</a>.</p>
 <h2 id="act">Act</h2>
 <h3 id="pdca-act--cross-cycle-review-tooling"><code>pdca act</code> — cross-cycle review tooling</h3>
 <pre><code>usage: pdca act [-h] {index,log,resolve} ...
@@ -619,7 +647,11 @@ action: a closed issue resolves a notes-only bundle (<code>RESOLVED</code>) or
 discontinues one awaiting sign-off; a <code>COMPLETE</code> or <code>DISCONTINUED</code> bundle whose
 issue is still open gets it commented and closed; a merged PR on an unaccepted
 bundle is reported, never auto-accepted. Dry run by default; <code>--apply</code>
-executes. <code>--repo OWNER/REPO</code> names the tracker when it is not the configured
+executes. For a bundle that reads <code>HELD</code> nothing is planned, written or closed, and its
+line says why. If you named it, the exit code is 1, in a dry run too; with no ids, that
+alone does not change the exit code, nor does a bundle that is held only once <code>--apply</code> is
+at work (<a href="/guide/05-check.html#what-commands-do-with-a-held-bundle">05</a>).
+<code>--repo OWNER/REPO</code> names the tracker when it is not the configured
 GitHub source; <code>--by</code> is the §9 attribution for discontinue records. A missing
 or unauthenticated <code>gh</code> aborts before any write. Covered in:
 <a href="/guide/07-crosscutting.html#housekeeping-sweep--cleanup">07</a>.</p>

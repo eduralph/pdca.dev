@@ -768,7 +768,9 @@ the lane. Until then, a porcelain git you run in that lane acts on whatever the 
 left, and runs what such a <code>config.worktree</code> names. The record also withholds the
 put-back from a later Do that stops before its builder starts when you have put the lane
 on its branch yourself in the meantime: that Do leaves the lane detached and says so.
-Once you have looked at the lane, remove <code>&lt;lane&gt;.launch</code>, or the lane.</li>
+Once you have looked at the lane, remove <code>&lt;lane&gt;.launch</code>, or the lane. What that builder
+left in the bundle has a record of its own, and holds the bundle
+(<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).</li>
 <li><strong>A launcher that starts, though the builder it runs does not.</strong> The driver tells a
 builder that never started only by its command's own exec, the exec of the interpreter
 its <code>#!</code> line names, and the <code>#!/usr/bin/env</code> check above. Any other trampoline starts,
@@ -943,6 +945,8 @@ deleted.</li>
 put back and what it planted is taken out, so a retry reads every file another beat owns,
 <code>brief.md</code> included, as it was at launch. What an earlier attempt changed or planted, a
 close marker included, still refuses that Do, even when the attempt after it was clean.
+This Do's own record beside the bundle is looked at too: one that an earlier attempt changed or
+took away is written again, and the retry is not started if it cannot be.
 The retry is not started if something cannot be put back or taken out then, if a file
 from the hold list above appeared (it stays, as the hold), if the bundle cannot be listed,
 if the lane check before it (&quot;No ref moves&quot; above) found the lane's <code>HEAD</code> or git files
@@ -1013,9 +1017,11 @@ soon as anyone opened the bundle again, and the next Do would skip the sizer and
 The bundle is left as the sizer shut it, so the next beat is refused until someone opens
 it. Only a host where the driver cannot open the bundle (one another user owns), or cannot
 take a file out even then (a policy no file mode shows), leaves anything the sizer shut in
-there. What could not be taken out or put back is then named with the state the bundle
-reads, not to be trusted. Where the bundle still cannot be listed, each owned name that
-the owner table spells out is looked for by name, and what was planted there is taken out.
+there. What could not be taken out or put back is then named, not to be trusted, and the
+bundle reads <code>HELD</code> until it is put right, as it does after a sizer pass whose driver was
+killed (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>). Where the bundle still
+cannot be listed, each owned name that the owner table spells out is looked for by name, and
+what was planted there is taken out.
 A verdict left there is emptied where it is if it can be, and the line says to remove it
 by hand; one the driver cannot even look up is named as such, never as discarded. A cached
 verdict is reused only from a regular file of its own that the driver can write, in a
@@ -1153,14 +1159,14 @@ they judge, naming the hold. The end-of-run sweep leaves as it is the lane workt
 held bundle, or of the bundle whose Do named it.</p>
 </li>
 <li>
-<p>That hold is for that run only: nothing on disk records it. Every later command reads
-the bundle as its files then stand. A later <code>pdca flow</code> may skip it as complete, build it
-from a rewritten brief, or apply a planted <code>signoff-decision</code>; <code>pdca publish &lt;id&gt;</code>, a
-later <code>pdca act</code> and a later run's due Act read it as it stands too. So check each
-bundle named that way by hand before any of them, and before you trust it. Look at what
-each named path is, a link included, not only at the state the bundle reads. A worktree
-the run left for it is reclaimed by <code>pdca sweep</code>. A branch pushed for it earlier in the
-run stands: it is not checked again.</p>
+<p>That hold is for that run only: nothing on disk records it, unlike the hold on the bundle
+a Do was itself building (below). Every later command reads the named bundle as its files
+then stand. A later <code>pdca flow</code> may skip it as complete, build it from a rewritten brief,
+or apply a planted <code>signoff-decision</code>; <code>pdca publish &lt;id&gt;</code>, a later <code>pdca act</code> and a later
+run's due Act read it as it stands too. So check each bundle named that way by hand before
+any of them, and before you trust it. Look at what each named path is, a link included, not
+only at the state the bundle reads. A worktree the run left for it is reclaimed by
+<code>pdca sweep</code>. A branch pushed for it earlier in the run stands: it is not checked again.</p>
 </li>
 <li>
 <p>With <code>[driver].lanes</code> above 1, a beat of a named bundle already running in another lane
@@ -1176,21 +1182,64 @@ Run unconfined builders serially: <code>[driver].lanes = 1</code>, and no <code>
 above 1, which override it.</p>
 </li>
 <li>
-<p>The two gaps below hold for other bundles as well. A bundle forged after the last check,
-or by a Do whose driver was killed before any check ran, is still not reported.</p>
+<p>The records of <a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">unfinished beats</a>
+lie under the bundle root too. One of another bundle that appears, changes or goes while an
+unconfined builder runs refuses that Do as well (issue #1295): with its record gone, a
+bundle would no longer be known to be held. The line names the record and says that it
+changed, not that the other bundle did, and a <code>pdca flow</code> run holds that bundle too. The
+Do's own record, which the driver writes, is no such change.</p>
 </li>
 <li>
-<p>A process the builder leaves running can plant or change a file after the last check.</p>
+<p>If no other bundle's record differs, but the directory they lie in does (<code>.unfinished-beats/</code>
+has another mode or is gone, say, or files in it that are no record changed), the Do is
+refused as well and nothing is copied in. The line says what became of the directory and names
+no other bundle. A <code>pdca flow</code> run holds none for it, and only drives this one no further. Have
+it be a directory that the driver can read and write, or take it away if it holds no record,
+as the next beat makes it again; then re-run.</p>
+</li>
+<li>
+<p>Another bundle forged after the last check, or by a Do whose driver was killed before any
+check ran, is still not reported: the record of a Do covers only the bundle it was building.</p>
+</li>
+<li>
+<p>A process the builder leaves running can plant or change a file after the last check
+(#1289). After a killed driver that is the builder itself, which runs on. What it writes is
+seen until a re-run has made a check of its own, and not after that, so make sure that it has
+ended before you re-run or release the bundle.</p>
 </li>
 <li>
 <p>If the driver itself is killed (<code>kill -9</code>) after the builder planted or changed files,
-no check runs and nothing is put back. A held file still holds the next Do back, but
-with a planted <code>patch.diff</code> the bundle reads <code>BUILT</code>, or <code>COMPLETE</code> beside
-<code>check-gates.json</code> and an accepted <code>SUMMARY.md</code>, and no Do runs again. A second Ctrl-C
-that lands while an entry is being put back stops the put-back there: that entry is left
-either put back or as the builder left it, never missing, and the line says which; every
-entry after it is named as not put back, and the Ctrl-C goes on once the line is out. One
-that lands anywhere else in the clean-up stops it where it is, and no line is printed.</p>
+no check runs and nothing is put back. But the driver wrote a record just before it
+started the builder (a sizer pass has one too, issue #1295), and that holds the bundle: it
+reads <code>HELD</code>, not <code>BUILT</code> or <code>COMPLETE</code>, and the line of the next command names each file
+that differs and <a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">how to release it</a>.
+Only a builder that takes that record away as well leaves nothing to hold the bundle by.
+Where nothing differs the bundle is not held, and a re-run builds it. A file of Do's own
+that went is no difference. A <code>brief.md</code> that you edited after the kill is one, as it
+cannot be told from the builder's edit: delete the record to accept it. A driver killed
+while it copied the builder's output in leaves those files named the same way: they are
+never believed half-copied.</p>
+</li>
+<li>
+<p>A Do that was refused leaves that record too while anything the builder did is not undone:
+a Check or sign-off file it planted, which stays where it is, or an entry that could not be
+taken out or put back (one whose permission bits alone changed does not count). The bundle
+reads <code>HELD</code>, and a re-run alone does not help. Once you have put right what the line
+names, or deleted the record, the bundle reads as its files say.</p>
+</li>
+<li>
+<p>If all of it was undone, or is Do's own, but the record could not be removed (its directory
+is not writable, say), nothing goes on from there. The refusal, the <code>next:</code> line and each
+later command say so: delete the file they name by hand. What Do copied in is not at fault
+and stays; the record leaves it out, so a later change to it goes unseen, as after any Do.
+If the record cannot be written, the builder or the sizer is not started.</p>
+</li>
+<li>
+<p>A second Ctrl-C that lands while an entry is being put back stops the put-back there: that
+entry is left either put back or as the builder left it, never missing, and the line says
+which; every entry after it is named as not put back, and the Ctrl-C goes on once the line
+is out. One that lands anywhere else in the clean-up stops it where it is, and no line is
+printed. Either way the record stays while anything differs.</p>
 </li>
 <li>
 <p>A builder that makes the bundle unlistable stops Do. What was there at launch is still
@@ -1200,17 +1249,16 @@ be listed, so look in it by hand before a re-run.</p>
 </li>
 <li>
 <p>A builder that makes the bundle unwritable stops Do, but the driver may not be able to
-take out what it planted or put back what it changed, so the bundle can read <code>BUILT</code> or
-even <code>COMPLETE</code>. The refusal line then names that state and says not to trust it; put
-the named files right by hand.</p>
+take out what it planted or put back what it changed. The bundle then reads <code>HELD</code>, and
+the refusal line names the state its files read as (<code>BUILT</code>, or even <code>COMPLETE</code>) and says
+not to trust it; put the named files right by hand.</p>
 </li>
 <li>
-<p>An entry past the limits above that the builder changed is named, not put back, and
-only the Do that saw the change is refused. In an unattended <code>pdca flow</code> run the next
-round rebuilds on the changed entry and does not flag it again, so put it right by hand
-before then. If the builder renamed such an <code>iteration-v*</code> archive to another
-<code>iteration-v*</code> name and left a link in its place, that name counts as a new archive and
-is taken out with what it holds, as above, so the link points nowhere.</p>
+<p>An entry past the limits above that the builder changed is named, not put back, and the
+bundle reads <code>HELD</code> until you put it right, so no later round builds on it. If the builder
+renamed such an <code>iteration-v*</code> archive to another <code>iteration-v*</code> name and left a link in
+its place, that name counts as a new archive and is taken out with what it holds, as
+above, so the link points nowhere.</p>
 </li>
 </ul>
 <h3 id="where-the-claude-builder-runs-issue-1054">Where the claude builder runs (issue #1054)</h3>

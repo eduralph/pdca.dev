@@ -183,7 +183,7 @@ named and not driven (<a href="/guide/05-check.html#an-unfinished-gate-run-holds
 </tr>
 <tr>
 <td><code>--from-briefs FROM_BRIEFS</code></td>
-<td>Initialize any missing bundle from <code>DIR/&lt;id&gt;.md</code> before driving. If the record of an unfinished gate run stops any of them, each one in the way is named, no bundle is made, no record is removed, and the command exits 1.</td>
+<td>Initialize any missing bundle from <code>DIR/&lt;id&gt;.md</code> before driving. If the record of an unfinished beat stops any of them, each one in the way is named, no bundle is made, no record is removed, and the command exits 1.</td>
 </tr>
 <tr>
 <td><code>--rehearse</code></td>
@@ -245,8 +245,9 @@ rows a <code>flow</code> run left <code>pending</code> (<code>rounds = &quot;set
 after a <code>pdca gates</code> run re-ran them, under the bundle's drive claim, and exits
 non-zero while they are unsettled, while a live run holds that claim, or when
 <code>patch.diff</code> is no longer the snapshot the rows ran on
-(<a href="/guide/05-check.html#settled-rows">05</a>). A bundle reads <code>HELD</code> when a driver died while gate
-rows ran on it, or could not undo what they did, and its files differ from before.
+(<a href="/guide/05-check.html#settled-rows">05</a>). A bundle reads <code>HELD</code> when a driver died while a builder,
+a sizer or gate rows ran on it, or did not undo what they did, and its files differ from
+before.
 On such a bundle it runs nothing, says on one line which files differ and how to
 release it, and exits 1 (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).
 Covered in: <a href="/guide/02-rehearse-offline.html">02</a>.</p>
@@ -304,7 +305,7 @@ briefs, and for tests. Covered in: <a href="/guide/02-rehearse-offline.html">02<
 </table>
 <p><strong>Refusals, all exit 1:</strong> no <code>SUMMARY.md</code> yet; <code>--accept</code> while any §6
 NEEDS-HUMAN item is unchecked (the C6 guard, which lists the open items, and
-names the record of an unfinished gate run that has to go before you tick one); a
+names the record of an unfinished beat that has to go before you tick one); a
 SUMMARY with no §9 section; a bundle that reads <code>HELD</code>, whatever the disposition
 (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).
 Nothing else guards the other three dispositions. On an

@@ -88,15 +88,18 @@ re-evaluated every beat, so no re-plan is needed
 (<a href="/guide/03-plan.html#the-two-guards">03</a>). <code>signoff: &lt;bundle&gt; is held at &lt;state&gt;</code> after
 an iterate is the same guard firing on the way back to Do.</p>
 <p><strong>A bundle reads <code>HELD</code></strong>, and <code>pdca run</code>, <code>gates</code>, <code>signoff</code> or <code>flow</code> says
-<strong><code>&lt;bundle&gt; is held — gate rows ran on it, and the driver died before it could check what that left, or could not undo all of it or remove its record afterwards: …</code></strong>.
-The files the line names read otherwise than before a gate run. The driver was killed
-while the rows ran (out of memory, a closed terminal, a reboot), or an earlier line
-said that something could not be put back. A row made the change, or you did since then:
-a box ticked in <code>SUMMARY.md</code> or a revised <code>brief.md</code> counts too. None of those files is
-evidence, and nothing was run.</p>
+<strong><code>&lt;bundle&gt; is held — gate rows ran on it, and the driver died before it could check what that left, or did not undo all of it or remove its record afterwards: …</code></strong>. Where
+a Do was not finished it says <code>a builder ran on it</code>, or <code>a sizer ran on it</code>.
+The files the line names read otherwise than before that ran. The driver was killed
+meanwhile (out of memory, a closed terminal, a reboot), or an earlier line, a
+<code>Do refused</code> say, named something that could not be put back, or a Check or sign-off
+file that the builder had written and Do left where it was. A row, the builder or the
+sizer made the change, or you did since then: a box ticked in <code>SUMMARY.md</code> or a revised
+<code>brief.md</code> counts too. None of those files is evidence, and nothing was run. If the line says
+instead that the driver <code>found nothing wrong in what that left, but could not remove its record. Since then, …</code>, only what it names changed, and after that beat.</p>
 <ol>
-<li>Make sure that the row the killed driver had started has ended (<code>ps -ef</code>), as it can
-still write to the bundle.</li>
+<li>Make sure that the row, builder or sizer the killed driver had started has ended
+(<code>ps -ef</code>), as it can still write to the bundle.</li>
 <li>Look at each file the line names. Put it right (take out what appeared, restore what
 changed or went), or delete the record the line names
 (<code>&lt;bundle root&gt;/.unfinished-beats/&lt;bundle&gt;-….json</code>) to accept the bundle as it stands.
@@ -110,14 +113,18 @@ says that what changed cannot be told, first make the bundle and the record read
 <p>Moving a held bundle away by hand, to <code>completed/</code> too, releases it as deleting the
 record does, so look at its files first. The record stays behind: a bundle you then make by
 hand at the old path is held while it differs from that record, until you delete it
-(<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).</p>
+(<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>; for a Do,
+<a href="/guide/04-do.html#where-the-builder-writes-and-what-holds-do-back-issue-976">04</a>).</p>
 <p><strong><code>… left the record &quot;…&quot;, which could not be removed</code></strong> (or <code>could not be rewritten</code>), with
 <strong><code>Delete that file by hand</code></strong>. Nothing was seen to be wrong in the bundle. But the driver
 could not lock the record or write in <code>&lt;bundle root&gt;/.unfinished-beats/</code>, and whatever it
-wrote to the bundle next would later read as a change a gate row made, so it stopped. A
-command for several bundles (<code>pdca flow</code> with <code>--from-csv</code> or <code>--from-briefs</code>) names each
-such record, and has removed none of the others. Delete every file the line names, make that
-directory and the files in it writable for the user the driver runs as, and re-run.</p>
+wrote to the bundle next would later read as a change a row, builder or sizer made, so it
+stopped. <code>an unfinished Do left the record</code> (or gate run, or sizer pass) means that its driver
+was killed before it could check what that left. <code>a Do that was judged, with nothing found wrong, left the record</code> means that the driver did check, and only the record could not be
+removed: what that Do copied into the bundle is not at fault, so leave it there. A command for
+several bundles (<code>pdca flow</code> with <code>--from-csv</code> or <code>--from-briefs</code>) names each such record, and
+has removed none of the others. Delete every file the line names, make that directory and the
+files in it writable for the user the driver runs as, and re-run.</p>
 <p>If the line says <strong><code>another command is settling it</code></strong>, or a refused gate run says <strong><code>another command is just comparing the bundle with it</code></strong>, nothing is wrong: let that command finish,
 then re-run.</p>
 <p><strong><code>cannot accept — §6 NEEDS-HUMAN still open (C6)</code>.</strong> Tick every <code>- [ ]</code> in

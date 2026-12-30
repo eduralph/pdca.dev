@@ -754,12 +754,21 @@ and so does a <code>brief.md</code> you revise before its Do. So when <code>pdca
 <code>pdca run</code> or <code>pdca flow</code> leaves you open §6 rows and such a record is there, it
 names that file too. Once the old row has ended, delete the file first, and tick
 after that. No command tells you so before you revise a <code>brief.md</code>: if a gate run
-was killed on a bundle that had no Do yet, look in <code>.unfinished-beats/</code> first. If
-you have already made the edit and nothing else changed, deleting the record is the
-way out: putting the file back would undo your edit.</p>
+or a Do was killed on a bundle that is still to be built, look in
+<code>.unfinished-beats/</code> first. If you have already made the edit and nothing else
+changed, deleting the record is the way out: putting the file back would undo your
+edit.</p>
 <p>If the driver judged the rows' work and found nothing wrong, and only the record
 could not be removed (its directory is not writable, say), nothing goes on from
-there either, and the line says so: delete the file it names by hand.</p>
+there either, and the line says so: delete the file it names by hand. The driver
+notes in the record that it was judged, so the bundle reads as its files say, and
+each later command says the same of it until it is gone. Only what changes after
+that holds the bundle.</p>
+<p><strong>A Do's builder and a sizer pass have such a record too</strong> (issue #1295). Each lies in the
+same place, holds the bundle in the same way and is released in the same way; its line names
+the builder or the sizer where this section says the row. A Do has one for each sizer pass,
+then one for its builder. What each of them covers, and when a refused Do leaves its record
+behind, is in <a href="/guide/04-do.html#where-the-builder-writes-and-what-holds-do-back-issue-976">04</a>.</p>
 <p>The record belongs to one host, as a drive claim does: a clone has none. It is
 found by the bundle's path under the bundle root, so renaming the instance
 directory, or mounting it elsewhere, releases nothing. A live run's bundle reads
@@ -769,9 +778,8 @@ which holds nothing; one that has waited five seconds for its turn stops and say
 The empty <code>.lock</code> and <code>.settling</code> files beside a record are never deleted. A held
 bundle you move away by hand, to <code>completed/</code> too, leaves its record behind and is
 released, as by deleting the record.</p>
-<p>Not covered yet: a driver killed while a builder, a sizer or a sign-off session
-runs (#1295, #1296), and these commands, which neither name the record nor remove
-it (#1297):</p>
+<p>Not covered yet: a driver killed while a sign-off session runs (#1296), and these
+commands, which neither name the record nor remove it (#1297):</p>
 <ul>
 <li>those for a bundle that was accepted, such as <code>publish</code> and <code>cleanup</code>;</li>
 <li><code>pdca split</code>: it splits a held bundle all the same, and what it writes beside a

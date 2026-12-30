@@ -215,6 +215,8 @@ time its summary is assembled: &quot;no reviewer record goes with this review&qu
 <p><strong>A bundle whose gate run was killed can now read <code>HELD</code> (issue #1294)</strong> if its files
 changed, whether a row did that or you did since then, by ticking a box in <code>SUMMARY.md</code>, say;
 <a href="/guide/11-troubleshooting.html#a-bundle-stops-where-you-did-not-expect">11</a> says how to release it.
+So can one whose builder or sizer was killed, and one whose Do was refused with something
+left in it that was not undone, which a re-run used to build on or believe (issue #1295).
 Nothing needs migrating, but if you keep your own <code>.gitignore</code>, add <code>.unfinished-beats/</code>.</p>
 <p><strong>A codex Check leaf that turns its sandbox off is refused (issue #981).</strong> The
 harness now runs a codex reviewer or <code>[[leaves.advisory]]</code> under a policy of its own,

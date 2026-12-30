@@ -167,7 +167,8 @@ is a single cycle; several ids run as <a href="/guide/07-crosscutting.html#waves
 briefing any unbriefed id in one shared Plan session first; no ids plus
 <code>--from-csv</code> lets the planner pick the batch from the export. A split parent in
 the set hands its children to the run (<a href="/guide/07-crosscutting.html#size--split">07</a>).
-Re-issuing the same command resumes a run that stopped.</p>
+Re-issuing the same command resumes a run that stopped. A bundle that reads <code>HELD</code> is
+named and not driven (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).</p>
 <table>
 <thead>
 <tr>
@@ -182,7 +183,7 @@ Re-issuing the same command resumes a run that stopped.</p>
 </tr>
 <tr>
 <td><code>--from-briefs FROM_BRIEFS</code></td>
-<td>Initialize any missing bundle from <code>DIR/&lt;id&gt;.md</code> before driving.</td>
+<td>Initialize any missing bundle from <code>DIR/&lt;id&gt;.md</code> before driving. If the record of an unfinished gate run stops any of them, each one in the way is named, no bundle is made, no record is removed, and the command exits 1.</td>
 </tr>
 <tr>
 <td><code>--rehearse</code></td>
@@ -244,7 +245,11 @@ rows a <code>flow</code> run left <code>pending</code> (<code>rounds = &quot;set
 after a <code>pdca gates</code> run re-ran them, under the bundle's drive claim, and exits
 non-zero while they are unsettled, while a live run holds that claim, or when
 <code>patch.diff</code> is no longer the snapshot the rows ran on
-(<a href="/guide/05-check.html#settled-rows">05</a>). Covered in: <a href="/guide/02-rehearse-offline.html">02</a>.</p>
+(<a href="/guide/05-check.html#settled-rows">05</a>). A bundle reads <code>HELD</code> when a driver died while gate
+rows ran on it, or could not undo what they did, and its files differ from before.
+On such a bundle it runs nothing, says on one line which files differ and how to
+release it, and exits 1 (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).
+Covered in: <a href="/guide/02-rehearse-offline.html">02</a>.</p>
 <h3 id="pdca-init-issue--seed-a-bundle-from-a-brief-you-already-wrote"><code>pdca init-issue</code> — seed a bundle from a brief you already wrote</h3>
 <pre><code>usage: pdca init-issue [-h] [--from-brief FROM_BRIEF] issue_id
 </code></pre>
@@ -298,8 +303,11 @@ briefs, and for tests. Covered in: <a href="/guide/02-rehearse-offline.html">02<
 </tbody>
 </table>
 <p><strong>Refusals, all exit 1:</strong> no <code>SUMMARY.md</code> yet; <code>--accept</code> while any §6
-NEEDS-HUMAN item is unchecked (the C6 guard, which lists the open items); a
-SUMMARY with no §9 section. The other three dispositions are not guarded. On an
+NEEDS-HUMAN item is unchecked (the C6 guard, which lists the open items, and
+names the record of an unfinished gate run that has to go before you tick one); a
+SUMMARY with no §9 section; a bundle that reads <code>HELD</code>, whatever the disposition
+(<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).
+Nothing else guards the other three dispositions. On an
 accept that publishes, the exit code is publish's. Covered in:
 <a href="/guide/05-check.html#signing-off--the-four-dispositions">05</a>, <a href="/guide/05-check.html#the-c6-accept-guard">05</a>.</p>
 <h3 id="pdca-publish--contribute-an-accepted-bundle-as-a-draft-pr"><code>pdca publish</code> — contribute an accepted bundle as a draft PR</h3>
@@ -363,7 +371,10 @@ withdrawn (<code>gh pr close --delete-branch</code>). The revert PR stays a draf
 or <code>[cheap: confirm]</code> on a bundle awaiting sign-off, <code>[blocked-by: …]</code> for an
 unsatisfied <code>Depends on</code>, <code>[oversized]</code> from the size signal, and for a
 <code>COMPLETE</code> bundle <code>[PR &lt;url&gt;]</code> (with <code>↑&lt;base&gt;</code> when the PR is stacked),
-<code>[unpublished]</code>, or <code>[close: no PR]</code>. With an id, that bundle only. Exit 0.
+<code>[unpublished]</code>, or <code>[close: no PR]</code>. A bundle that reads <code>HELD</code> shows no marker,
+as none of its files is read: <code>pdca run &lt;id&gt;</code> prints which files differ and how to
+release it (<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>).
+With an id, that bundle only. Exit 0.
 Covered in: <a href="/guide/#the-whole-cycle-in-one-command">index</a>, <a href="/guide/05-check.html#publishing-the-accepted-change">05</a>.</p>
 <h3 id="pdca-queue--the-sign-off-burn-down"><code>pdca queue</code> — the sign-off burn-down</h3>
 <pre><code>usage: pdca queue [-h]
@@ -414,7 +425,9 @@ CI step running <code>--working-tree</code> goes red on it too. After a Check ro
 deferred a <code>rounds = &quot;settled&quot;</code> row, a run on that bundle keeps the round's pin
 and cannot clear a refusal: accept waits for <code>pdca run &lt;id&gt;</code> to re-assemble
 SUMMARY from the rows it re-ran, and rows re-run on other bytes leave it refused
-until iterate-do (<a href="/guide/05-check.html#settled-rows">05</a>). Covered in: <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">01</a>,
+until iterate-do (<a href="/guide/05-check.html#settled-rows">05</a>). On a bundle that reads <code>HELD</code> no
+row runs, one line says why, and the exit code is 1
+(<a href="/guide/05-check.html#an-unfinished-gate-run-holds-the-bundle">05</a>). Covered in: <a href="/guide/01-render-and-integrate.html#the-gates--your-deterministic-check-oracles">01</a>,
 <a href="/guide/05-check.html#the-gates-run-automatically">05</a>.</p>
 <h3 id="pdca-registry-check--a-manifest-line-must-point-at-a-touched-path"><code>pdca registry-check</code> — a manifest line must point at a touched path</h3>
 <pre><code>usage: pdca registry-check [-h] [issue_id]

@@ -86,7 +86,8 @@ open: then every open box in it counts. A row that was open before the session, 
 session only moved out of C6's sight, is opened again.</li>
 </ul>
 <p>Bundle state stays a pure function of the files present and §9 (ADR-0003): what is made right is
-§9 on disk, not a side record that <code>state.state</code> consults.</p>
+§9 on disk. The one side record <code>state.state</code> consults, ADR-0026's, says only whether a bundle's
+files may be read as evidence yet, never which state they mean.</p>
 <p>This adds to ADR-0004 and does not supersede it: its decision (one writer of §9, C6) is what this
 enforces. Only the mechanism its &quot;Known gap&quot; named is replaced.</p>
 <p>Rejected: that hook, or deny rules, on <code>SUMMARY.md</code> and <code>signoff-decision</code>. They bind neither the

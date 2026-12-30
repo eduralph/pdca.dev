@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>0020. Bug track: reported bugs are reproduced as a red test before any fix, verified where the stranger&#x27;s code never ran, and accepted by merging a bundle pull request — PDCA Harness</title>
-<meta name="description" content="An instance&#x27;s cycles centre on the open milestone, so bug reports either wait for it or">
+<meta name="description" content="Nothing of this is built. The bug track is #850, on milestone 0.70; proposal 0003">
 <meta property="og:title" content="0020. Bug track: reported bugs are reproduced as a red test before any fix, verified where the stranger&#x27;s code never ran, and accepted by merging a bundle pull request — PDCA Harness">
-<meta property="og:description" content="An instance&#x27;s cycles centre on the open milestone, so bug reports either wait for it or">
+<meta property="og:description" content="Nothing of this is built. The bug track is #850, on milestone 0.70; proposal 0003">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -47,6 +47,10 @@
     <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
     <article class="prose">
 <h1 id="0020-bug-track-reported-bugs-are-reproduced-as-a-red-test-before-any-fix-verified-where-the-strangers-code-never-ran-and-accepted-by-merging-a-bundle-pull-request">0020. Bug track: reported bugs are reproduced as a red test before any fix, verified where the stranger's code never ran, and accepted by merging a bundle pull request</h1>
+<h2 id="where-this-stands">Where this stands</h2>
+<p>Nothing of this is built. The bug track is #850, on milestone 0.70; proposal 0003 (draft)
+holds its phases, and the spec <code>bug-record/v1</code> is a draft. The one piece that touches
+tooling that runs today, the vulnerability mark of section 8, is #852 and open.</p>
 <h2 id="context">Context</h2>
 <p>An instance's cycles centre on the open milestone, so bug reports either wait for it or
 interrupt it. Most bugs need a smaller change than milestone work, which makes them a
@@ -59,10 +63,16 @@ format, found only through the deepest reasoning in the codebase. Diff size is a
 proxy for how safely a bug can be fixed without a human deciding the approach.</li>
 <li><strong>Issue text is hostile input.</strong> Architecture §8.10 and ADR-0017 already treat tracker
 text as written by strangers. Today a builder leaf reads it with <code>Edit</code>, <code>Write</code> and
-<code>Bash</code> (§8.10, #710). A flow triggered by new issues makes that path reachable by anyone
-who can open an issue, and it makes three weaknesses of the current cycle matter: the
-publisher leaf holds the operator's credentials (#853), evidence files can be written by
-the thing under test (#854), and the reviewer executes bundle code on the host (#855).</li>
+<code>Bash</code> (§8.10). A flow triggered by new issues makes that path reachable by anyone who
+can open an issue. When this ADR was written (2026-10-31), three weaknesses of the cycle
+made that matter: the publisher leaf held the operator's credentials (#853), evidence
+files could be written by the thing under test (#854), and the reviewer executed bundle
+code on the host (#855). 0.60 and 0.61 closed the common cases of all three for ordinary
+cycles (§8.10). What is left is narrower: the publisher keeps its non-forge secrets and
+is not sandboxed (#929, #551), evidence that a killed driver or a late write leaves behind
+is still believed (#1287), and a Check leaf of a family the harness cannot confine runs
+unconfined (#982). The track does not rest on those fixes: it keeps stranger-shaped work
+off the operator's host altogether (ADR-0021).</li>
 <li><strong>Red-before / green-after is already the blocking evidence (ADR-0006).</strong> The C4 gate
 asks whether the defect existed and is gone. For a bug, the red leg can be produced
 before any fix exists, by a leaf other than the builder, and verified by nobody's leaf.</li>
@@ -79,8 +89,9 @@ request</strong> on the pdca repository whose merge is the maintainer's accept. 
 accept, unchanged. (&quot;Track&quot;, not &quot;lane&quot;: lanes are the parallel worktrees of §8.8.)</p>
 <h3 id="1-stages">1. Stages</h3>
 <ol>
-<li><strong>Intake.</strong> The priority triage of ADR-0017 runs as today. It adds no labels for this
-track and gains no permissions.</li>
+<li><strong>Intake.</strong> The priority triage of ADR-0017 runs as today. It adds no <code>track:*</code> label
+and gains no permissions; the visible vulnerability mark of section 8 (#852) is its one
+addition.</li>
 <li><strong>Summarize.</strong> A leaf with no tools beyond the issue text it is given produces the
 <strong>bug record</strong>'s summary (spec <code>bug-record/v1</code>): a plain-language description and
 impact, expected and observed behaviour, the area and the conditions to trigger it, in
@@ -386,6 +397,32 @@ must stay separate because that bot is repository tooling not rendered into inst
 <li><strong>[OPEN]</strong> Whether the required check on the bundle pull request reads the record from
 the branch or from a status the driver posts; the former needs no credential, the latter
 no code in the pdca repository's CI.</li>
+<li><strong>[OPEN]</strong> Where the maintainer's ticks live. Section 7 puts the §6 checklist in the pull
+request body and has the required check read the record, but the record has no member
+for §6 items (spec <code>bug-record/v1</code> §1 allows no extension members), and the spec forbids
+reading state back from rendered Markdown (§10).</li>
+<li><strong>[OPEN]</strong> What the driver does with a bundle pull request that was merged while a §6
+item was open: an administrator's bypass, or a check that was not marked required.
+ADR-0004's guard is a refusal in code, and ADR-0025 lets only <code>signoff.record</code>, after C6,
+change a bundle's state. Section 7 moves the guard to a status check on the forge and
+records the outcome from the merge afterwards. It does not say whether the driver
+evaluates C6 again before it writes §9 and publishes, or which <code>doctor</code> row shows that
+the check is required.</li>
+<li><strong>[OPEN]</strong> The outcome <code>rejected</code>. §9 knows <code>accepted</code>, <code>merged-wider</code>, <code>iterated-to-Do</code>,
+<code>iterated-to-Plan</code> and <code>discontinued</code> today (<code>signoff.py</code>). Closing a bundle pull request
+unmerged needs either a new outcome there or a mapping onto <code>discontinued</code>.</li>
+<li><strong>[OPEN]</strong> How the track's state relates to ADR-0003, which derives a bundle's state from
+its files and keeps no state file. The bug record is what the driver believes
+(section 2). Say whether the record is one of the bundle's files in ADR-0003's sense (the
+spec's first open question), and what <code>pdca flow</code> or <code>pdca run</code> does with a bug bundle
+whose files read <code>PLANNED</code>.</li>
+<li><strong>[OPEN]</strong> What the poller requires of a target that has no triage bot. Eligibility needs
+a <code>priority:*</code> label and the vulnerability mark, both set by ADR-0017's triage. That bot
+is tooling of this repository and is not rendered into instances (ADR-0017 §5); a target
+repository has it only if its project runs its own copy.</li>
+<li><strong>[OPEN]</strong> Proposals 0005 and 0006 (drafts) would replace where the jobs run and which
+credentials the driver holds (ADR-0021 §2 to §4). The sections here that cite ADR-0021
+follow whichever is decided.</li>
 </ul>
 
     </article>

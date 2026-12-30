@@ -125,8 +125,10 @@ upstreams the ones proven there since its v0.59.0 render, and step 5 adds <code>
 </tbody>
 </table>
 <p><code>main</code> and the release branches require <code>require-linked-issue</code>, <code>docs-check</code>, <code>dco</code> and
-<code>docs-immutability</code> (<code>.github/required-checks.txt</code>). Scorecard and Dependabot run beside
-them, and new issues are triaged automatically (ADR-0017, proposed).</p>
+<code>docs-immutability</code> (<code>.github/required-checks.txt</code>). <code>render-check</code> runs on every pull
+request and on every push to those branches, but is not in that list, so a red root suite
+does not block a merge by itself. Scorecard and Dependabot run beside them, and new issues
+are triaged automatically (ADR-0017, proposed).</p>
 <h2 id="73-development-environment">7.3 Development environment</h2>
 <p>Harness changes are made through the pdca-pdca instance: <code>pdca-pdca flow &lt;ids&gt;</code> plans, builds,
 checks and publishes draft PRs against eduralph/pdca-harness. Python 3.11+, <code>git</code>, <code>gh</code>, and

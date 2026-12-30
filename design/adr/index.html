@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Architecture Decision Records — PDCA Harness</title>
-<meta name="description" content="Numbered, immutable records of significant decisions and why they were made. An ADR is">
+<meta name="description" content="Numbered, immutable records of significant decisions and why they were made. An accepted">
 <meta property="og:title" content="Architecture Decision Records — PDCA Harness">
-<meta property="og:description" content="Numbered, immutable records of significant decisions and why they were made. An ADR is">
+<meta property="og:description" content="Numbered, immutable records of significant decisions and why they were made. An accepted">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -47,9 +47,10 @@
     <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
     <article class="prose">
 <h1 id="architecture-decision-records">Architecture Decision Records</h1>
-<p>Numbered, immutable records of significant decisions and <em>why</em> they were made. An ADR is
-never edited after acceptance; a later ADR supersedes it, and this index records the
-supersession. Format follows the lightweight Nygard template (see ADR-0001).</p>
+<p>Numbered, immutable records of significant decisions and <em>why</em> they were made. An accepted
+ADR is not edited. A later ADR supersedes it: the old file gets the supersession stamp and
+nothing else (ADR-0019), and this index records it. Format follows the lightweight Nygard
+template (see ADR-0001).</p>
 <p>ADRs 0001–0008 were backfilled on 2026-10-15: they record decisions the harness had already
 made, each dated to the commit or issue that made it. ADRs 0009–0015 are written as the first
 PR of each migration step (see
@@ -66,7 +67,8 @@ pull request that adds an ADR. Numbers are never reused, not even for an ADR tha
 dropped.</li>
 <li><strong>Write it from the template.</strong> Copy <a href="/design/templates/adr.html"><code>../templates/adr.md</code></a> to
 <code>NNNN-short-title.md</code>, keep <code>status: Proposed</code> with nothing after it on that line, and
-write Context, Decision and Consequences. Mark anything still undecided <strong>[OPEN]</strong>.</li>
+write Where this stands, Context, Decision and Consequences. Mark anything still
+undecided <strong>[OPEN]</strong>.</li>
 <li><strong>Add it to the index</strong> below, with status <code>Proposed</code>, in the same pull request.</li>
 <li><strong>Open the pull request</strong> with <code>Refs #N</code> for the issue. Discussion happens there; a
 Proposed ADR may be edited freely, before and after it merges.</li>
@@ -84,6 +86,14 @@ without merging it.</p>
 <p><code>docs-check</code> keeps this index honest: every ADR is listed once, its status here matches its
 frontmatter, and both sides of every supersession agree. Run
 <code>python3 -I .github/docs-check/adr_index.py</code> before pushing.</p>
+<h2 id="proposed-and-already-in-force">Proposed, and already in force</h2>
+<p><code>Proposed</code> says that the architecture board has not accepted the record yet. It does not
+say that nothing follows it. Five Proposed ADRs describe a rule that code or CI already
+enforces, or a plan that an accepted proposal has made the plan of record: 0017, 0018,
+0019, 0023 and 0025. Every Proposed ADR therefore opens with a section, <em>Where this
+stands</em>, which says what of it is in force, since when and where it is enforced, and what
+is not built yet. Keep that section current while the ADR is Proposed; the pull request
+that accepts the ADR brings it up to date one last time.</p>
 <h2 id="index">Index</h2>
 <table>
 <thead>

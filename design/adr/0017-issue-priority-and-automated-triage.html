@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>0017. Issue priority and automated triage: severity and reach set P0–P3, and a GitHub Action applies it to this repository&#x27;s issues with one Claude API call per issue — PDCA Harness</title>
-<meta name="description" content="pdca-harness has over 150 open issues, from the maintainer, from the instances that run it and from review findings deferred out of pull requests. An issue gets bug, enhancement...">
+<meta name="description" content="In force since 2026-10-23, and in the two-job form of section 5 since 2026-10-29. .github/workflows/triage-priority.yml runs .github/triage/triagepriority.py on every issue that...">
 <meta property="og:title" content="0017. Issue priority and automated triage: severity and reach set P0–P3, and a GitHub Action applies it to this repository&#x27;s issues with one Claude API call per issue — PDCA Harness">
-<meta property="og:description" content="pdca-harness has over 150 open issues, from the maintainer, from the instances that run it and from review findings deferred out of pull requests. An issue gets bug, enhancement...">
+<meta property="og:description" content="In force since 2026-10-23, and in the two-job form of section 5 since 2026-10-29. .github/workflows/triage-priority.yml runs .github/triage/triagepriority.py on every issue that...">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -47,6 +47,10 @@
     <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
     <article class="prose">
 <h1 id="0017-issue-priority-and-automated-triage-severity-and-reach-set-p0p3-and-a-github-action-applies-it-to-this-repositorys-issues-with-one-claude-api-call-per-issue">0017. Issue priority and automated triage: severity and reach set P0–P3, and a GitHub Action applies it to this repository's issues with one Claude API call per issue</h1>
+<h2 id="where-this-stands">Where this stands</h2>
+<p>In force since 2026-10-23, and in the two-job form of section 5 since 2026-10-29. <code>.github/workflows/triage-priority.yml</code> runs <code>.github/triage/triage_priority.py</code> on every issue that is opened, reopened or edited and has no priority, and on demand for a back-fill. The labels of sections 1 and 2 and the owner table are in <code>.github/triage/labels.json</code>, and the rules are repeated in <code>.github/triage/prompt.md</code>.</p>
+<p>One thing runs that section 5 does not mention: on a pull request that changes the bot or its workflow, a third job runs the script's tests. It runs no model and holds only <code>contents: read</code>; the two triage jobs do not run on pull requests.</p>
+<p>Not in force: the visible mark for a possible undisclosed vulnerability that ADR-0020 section 8 expects from this bot (#852).</p>
 <h2 id="context">Context</h2>
 <p>pdca-harness has over 150 open issues, from the maintainer, from the instances that run it (Stemma, Wyrd, nl-shell, Autobook) and from review findings deferred out of pull requests. An issue gets <code>bug</code>, <code>enhancement</code> or <code>documentation</code>, and the <code>new</code> label while it has no milestone (the Issue triage workflow). Nothing records how urgent it is, so ordering the backlog means rereading issues one by one.</p>
 <p>Triage needs the rules written down, so that two people, or the same person on different days, put the same issue at the same priority, and so that a bot can apply them with the maintainer making the final call. The structure is the one Stemma, Wyrd and nl-shell already use: severity and reach give a priority from a fixed table, and a short list of overrides moves some issues up. The severity meanings, areas and overrides below are the harness's own, taken from what it promises.</p>
@@ -179,7 +183,7 @@
 <p>We will run triage as a GitHub Action, <code>.github/workflows/triage-priority.yml</code>, with a Python script, <code>.github/triage/triage_priority.py</code>. It runs when an issue is opened, reopened or edited and has no <code>priority:*</code> label, and on demand to back-fill open issues.</p>
 <p>The names say <em>priority</em> on purpose. The driver already has a <code>triage</code> command, <code>template/src/pdca_harness/triage.py</code>, which sorts pull-request review findings into the ledger. The two share nothing: this bot is repository CI tooling for this repository's issues and is not rendered into instances.</p>
 <ul>
-<li><strong>ADR-0008 does not apply to it.</strong> The stdlib-only rule binds the driver rendered into every instance (<code>template/src/pdca_harness/</code>). This script runs only in this repository's CI, so it may use the Anthropic SDK, pinned and hash-checked as below.</li>
+<li><strong>ADR-0024 does not apply to it.</strong> The stdlib-only rule (ADR-0008, carried on by ADR-0024) binds the driver rendered into every instance (<code>template/src/pdca_harness/</code>). This script runs only in this repository's CI, so it may use the Anthropic SDK, pinned and hash-checked as below.</li>
 <li><strong>One request per issue.</strong> Claude Sonnet 5.5 at low effort, with no tools, structured JSON output, and the issue title and description capped at fixed lengths; the comment says when it cut the text. The static rules are sent as a cached system prompt. An issue is classified once; an edit triggers a new call only while it carries <code>needs-triage</code>.</li>
 <li><strong>Two jobs.</strong> The workflow has two jobs, because GitHub scopes the token's permissions per job.
 <ul>
@@ -197,7 +201,7 @@
 </ul>
 <p>We reject running a model on a subscription in the Action: its credential is a whole personal account, exposed to every issue author's prompt injection. We reject a stored <code>ANTHROPIC_API_KEY</code> secret: it lasts until someone revokes it, while a federated token expires within minutes and works only from this repository's main branch. We reject shipping the bot in the template: instances are PDCA working repositories, and the projects they serve run their own copy (as Stemma and Wyrd do); this repository is the canonical copy they take it from.</p>
 <h3 id="6-known-risks-run-through-it">6. Known risks run through it</h3>
-<p>As a check of the scheme rather than real triage, here are holes from architecture §8.10 and §11, and ordinary issues, classified as if each had been reported as a bug:</p>
+<p>As a check of the scheme rather than real triage, here are holes architecture §8.10 and §11 listed when this ADR was written (2026-10-23), and ordinary issues, classified as if each had been reported as a bug. The three R1 rows have since been closed (#710, #1054):</p>
 <table>
 <thead>
 <tr>

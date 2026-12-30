@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NNNN. Short title of the decision — PDCA Harness</title>
-<meta name="description" content="record — supersede it with a new ADR that references it. Number the file">
+<meta name="description" content="record — supersede it with a new ADR that names it ; the old">
 <meta property="og:title" content="NNNN. Short title of the decision — PDCA Harness">
-<meta property="og:description" content="record — supersede it with a new ADR that references it. Number the file">
+<meta property="og:description" content="record — supersede it with a new ADR that names it ; the old">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -48,12 +48,18 @@
     <article class="prose">
 <h1 id="nnnn-short-title-of-the-decision">NNNN. Short title of the decision</h1>
 <!-- ADRs are Nygard-style and append-only once Accepted: never edit an accepted
-     record — supersede it with a new ADR that references it. Number the file
+     record — supersede it with a new ADR that names it (`supersedes: NNNN`); the old
+     file then gets the supersession stamp and nothing else (ADR-0019). Number the file
      NNNN-short-title.md with the next free number, and add a row to ../adr/README.md. -->
+<h2 id="where-this-stands">Where this stands</h2>
+<p>While the ADR is Proposed: what of it is already in force (enforced by code or CI, or the
+plan of record of an accepted proposal), since when and where, and what is not built yet.
+&quot;Nothing of this is built&quot; is a valid answer. Bring the section up to date in the pull
+request that accepts the ADR.</p>
 <h2 id="context">Context</h2>
 <p>The forces at play: the problem, the constraints, and what makes this a genuine
 decision rather than an obvious one. State the situation neutrally — what is true
-regardless of the choice. Reference related decisions by number (e.g. ADR-0015)
+regardless of the choice. Reference related decisions by number (e.g. ADR-0003)
 in prose, not as links.</p>
 <h2 id="decision">Decision</h2>
 <p>The decision, in active voice — &quot;We will …&quot;. Be specific about what is chosen

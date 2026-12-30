@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>0019. How a frozen document is superseded — PDCA Harness</title>
-<meta name="description" content="ADR-0001 and ADR-0018 freeze ratified documents, and both name superseded as a later">
+<meta name="description" content="In force since 2026-10-29. docs-immutability, a required check on main and the release">
 <meta property="og:title" content="0019. How a frozen document is superseded — PDCA Harness">
-<meta property="og:description" content="ADR-0001 and ADR-0018 freeze ratified documents, and both name superseded as a later">
+<meta property="og:description" content="In force since 2026-10-29. docs-immutability, a required check on main and the release">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -47,6 +47,17 @@
     <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
     <article class="prose">
 <h1 id="0019-how-a-frozen-document-is-superseded">0019. How a frozen document is superseded</h1>
+<h2 id="where-this-stands">Where this stands</h2>
+<p>In force since 2026-10-29. <code>docs-immutability</code>, a required check on <code>main</code> and the release
+branches, allows the stamp and no other edit to a frozen document
+(<code>.github/workflows/docs-immutability.yml</code>, <code>is_supersession_stamp</code>). <code>docs-check</code> compares
+both sides of every ADR supersession with the index (<code>.github/docs-check/adr_index.py</code>).</p>
+<p>The procedure has been used once, in the change that added ADR-0024 (2026-12-21): the new
+file carries <code>supersedes: 0008</code>, ADR-0008 carries the stamp and <code>superseded-by: 0024</code>, and
+its index row reads <code>Superseded by 0024</code>.</p>
+<p>Not exercised yet: no proposal and no spec has been superseded. Not checked: nothing
+compares the proposal index or the spec index with the files, as <code>docs-check</code> does for the
+ADR index.</p>
 <h2 id="context">Context</h2>
 <p>ADR-0001 and ADR-0018 freeze ratified documents, and both name <em>superseded</em> as a later
 state. A reader who opens an old document needs to see that it has been replaced, and the
@@ -67,6 +78,11 @@ frozen again.</li>
 old entry <em>superseded by NNNN</em>. Each class MUST keep such an index; it is the place to
 look up a document's current status.</li>
 </ol>
+<p>This adds one exception to ADR-0001, which says that an Accepted ADR MUST NOT be edited and
+that the index records the supersession: the stamp. ADR-0001 is not superseded, and the
+rest of it stands. An index that shows an ADR superseded while its file still reads
+<code>Accepted</code> is not enough: the ADR index does not declare <code>supersession: index-only</code>, so
+<code>docs-check</code> requires the stamp and the index to agree.</p>
 <h2 id="consequences">Consequences</h2>
 <ul>
 <li>An old document shows on its own page that it was replaced, and the index agrees.</li>

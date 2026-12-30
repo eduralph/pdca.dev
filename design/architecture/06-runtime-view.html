@@ -49,7 +49,7 @@
 <h1 id="6-runtime-view">6. Runtime view</h1>
 <blockquote>
 <p>Living document. How the components work together on the important paths, as of <code>main</code> @
-<code>ff0cedb</code>. Open questions are marked <strong>[OPEN]</strong> inline.</p>
+<code>02a45db</code> (2026-12-25). Open questions are marked <strong>[OPEN]</strong> inline.</p>
 </blockquote>
 <h2 id="61-the-main-path-one-bundle">6.1 The main path: one bundle</h2>
 <p>State is derived from files (ADR-0003); the shaded states are where the driver stops for a
@@ -77,6 +77,10 @@ stateDiagram-v2
 </div>
 <p>On accept, the publisher leaf drafts the commit message and PR description and the driver
 opens a <strong>draft</strong> PR. Act runs when its cadence is due, over frozen bundles.</p>
+<p><code>state.state</code> has one more answer, which is not in the diagram: <code>HELD</code>, for a bundle a
+<code>pdca flow</code> run holds after a refused Do of that run named a bundle as changed (#1127,
+<code>hold.py</code>). It is not one of the file-derived states. Nothing in the bundle is opened for
+it, and none of the transitions above applies while the hold lasts.</p>
 <h2 id="62-other-important-paths">6.2 Other important paths</h2>
 <p><strong>One Do (<code>leaves.do_build</code>).</strong> The builder is never trusted with the bundle.</p>
 <ol>
@@ -114,10 +118,10 @@ wave is built on depends on <code>[driver].wave_mode</code>:</p>
 <li><strong><code>stack</code></strong> (default). Each accepted wave is folded onto the run's integration line
 <code>pdca-integration/&lt;base&gt;-r&lt;key&gt;</code> (<code>integrate.fold</code>). A later-wave bundle is not built on
 that line. Before each wave the driver works out what the bundle declares, directly or
-through other bundles (<code>flow._base_plans</code>, <code>flow.py:2024</code>): its <code>Depends on</code> and in-batch
+through other bundles (<code>flow._base_plans</code>, <code>flow.py:2183</code>): its <code>Depends on</code> and in-batch
 <code>Depends on (merged)</code> prerequisites, plus an earlier-wave <code>Conflicts with</code> partner. It
 then builds a base holding the fetched target base and exactly those branches
-(<code>integrate.build_bundle_base</code>, <code>integrate.py:1178</code>), on the branch <code>&lt;line&gt;-b&lt;id&gt;</code>. A
+(<code>integrate.build_bundle_base</code>, <code>integrate.py:1141</code>), on the branch <code>&lt;line&gt;-b&lt;id&gt;</code>. A
 bundle that declares nothing is built on the real base. A bundle that reaches a <em>seam</em>
 keeps the line: a prerequisite carried from an earlier run, an <code>Onto branch</code> member, a
 legacy <code>Stacks on</code> bundle. Every PR opens against the real base. A finished prerequisite

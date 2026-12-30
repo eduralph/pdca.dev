@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>0022. A bundle in flight is claimed by a leased ref in the instance repository; its progress is read from that claim — PDCA Harness</title>
-<meta name="description" content="An instance&#x27;s bundles are driven from more than one place. pdca flow runs on an operator&#x27;s">
+<meta name="description" content="Nothing of this is built . What exists is the drive claim on one">
 <meta property="og:title" content="0022. A bundle in flight is claimed by a leased ref in the instance repository; its progress is read from that claim — PDCA Harness">
-<meta property="og:description" content="An instance&#x27;s bundles are driven from more than one place. pdca flow runs on an operator&#x27;s">
+<meta property="og:description" content="Nothing of this is built . What exists is the drive claim on one">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -47,6 +47,9 @@
     <!-- CONTENT: rendered Markdown body (includes its own <h1>). -->
     <article class="prose">
 <h1 id="0022-a-bundle-in-flight-is-claimed-by-a-leased-ref-in-the-instance-repository-its-progress-is-read-from-that-claim">0022. A bundle in flight is claimed by a leased ref in the instance repository; its progress is read from that claim</h1>
+<h2 id="where-this-stands">Where this stands</h2>
+<p>Nothing of this is built (#963, milestone 0.70). What exists is the drive claim on one
+host (<code>template/src/pdca_harness/drive_claim.py</code>), which the Context describes.</p>
 <h2 id="context">Context</h2>
 <p>An instance's bundles are driven from more than one place. <code>pdca flow</code> runs on an operator's
 workstation, in remote Claude Code sessions started from a phone, and, with the bug track
@@ -72,7 +75,7 @@ wave. They say nothing about a bundle another host is driving.</li>
 cross-host claim has to work with what that remote offers: an atomic compare-and-swap on
 refs (<code>git push --force-with-lease</code>). It must not depend on one forge's API, because
 instances may live on GitHub, Codeberg or a self-hosted Forgejo. And it must keep the
-driver stdlib-only (ADR-0008).</p>
+driver stdlib-only (ADR-0024).</p>
 <h2 id="decision">Decision</h2>
 <h3 id="1-a-flight-claim-is-a-leased-ref">1. A flight claim is a leased ref</h3>
 <p>We will claim a bundle across hosts with a <strong>flight claim</strong>: the ref
@@ -147,8 +150,9 @@ would do all three.</p>
 </tbody>
 </table>
 <p>Every field is written by deterministic driver code. No leaf writes or edits the claim, in
-keeping with the rule ADR-0004 sets for §9. A leaf holds no credential that can push to the
-instance remote (ADR-0021 §3), and the push guard (#962) judges ref-deleting pushes.</p>
+keeping with the rule ADR-0004 sets for §9. A bug-track leaf holds no credential that can
+push to the instance remote (ADR-0021 §3). For the other leaves see the third <strong>[OPEN]</strong>
+below.</p>
 <p>A reader MUST ignore fields it does not know. A claim with an unknown major <code>schema</code>
 version, or one that does not parse, counts as <strong>live</strong> until its ref's commit is older
 than the longest configured lease. It is reported as unreadable, and it is never taken
@@ -218,6 +222,11 @@ would announce work in progress, and it adds a write the driver would have to fe
 <p><strong>[OPEN]</strong> The CSV batch's Plan session runs before the batch takes any claim
 (<code>drive_claim.py:42-46</code>). Decide whether Plan takes flight claims on the ids it is about to
 plan, or whether this gap stays documented as it is for drive claims.</p>
+<p><strong>[OPEN]</strong> What keeps a leaf from deleting or rewriting a flight ref. This ADR counted on a
+push guard that would judge ref-deleting pushes (#962). That issue was closed as not
+planned, because host branch protection and the builder's confinement cover a push to a
+branch. Branch protection rules name branches, and <code>refs/pdca/*</code> is not one; an interactive
+leaf of an ordinary cycle runs with the operator's git login (architecture §8.10, #551).</p>
 <h2 id="consequences">Consequences</h2>
 <ul>
 <li>Two hosts can no longer drive one bundle. An operator can see, from any clone or none,

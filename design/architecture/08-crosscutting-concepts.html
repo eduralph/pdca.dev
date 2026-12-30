@@ -167,7 +167,10 @@ the output says. Only gating rows block; the
 per-fix red→green C4 row gates by default (ADR-0006). A gating row that timed out or declared
 itself unverifiable rolls the result up to <code>unverifiable</code>, never to <code>pass</code> (#1060); a gating
 failure takes precedence over it. A gate whose command cannot start (a missing tool, a launch
-error) fails; it is unverifiable only if the gate says so. The Check rubric is an
+error) fails; it is unverifiable only if the gate says so. Only what the driver captured from
+a run's commands is evidence: it writes <code>check-gates.json</code> and the gate logs itself once the
+rows are done, and a run during which a row planted, changed or removed a bundle entry a
+beat owns records nothing and is refused (#909). The Check rubric is an
 11-row matrix, the 5/5/1 (<code>gates._FIVE_FIVE_ONE</code>): C1–C5 correctness, T1–T5 conformance and V,
 fitness to purpose. Each row is an input, a gate or a judgment, and that kind fixes which
 leaf may touch it:</p>
@@ -366,7 +369,7 @@ cannot merge such a group as one yet and refuses it; stack mode is unchanged (#4
 dependent's base (#765). ADR-0023 (proposed) pins one base commit per bundle.</p>
 <h2 id="89-contain-and-degrade">8.9 Contain and degrade</h2>
 <p>A failing step of one bundle is contained so the batch continues (<code>flow._isolate</code>,
-<code>flow.py:54</code>). 0.60 replaced the common silent cases with named holds and a non-zero exit
+<code>flow.py:55</code> at <code>02a45db</code>). 0.60 replaced the common silent cases with named holds and a non-zero exit
 (<a href="/design/architecture/06-runtime-view.html#62-other-important-paths">§6.2</a>). <strong>[OPEN]</strong> the pattern itself remains:
 an exception still leaves a bundle behind with only a log line, and outcomes are not typed.
 Step 5 replaces it with <code>Ok / Held / FailedInfra</code> (#714).</p>

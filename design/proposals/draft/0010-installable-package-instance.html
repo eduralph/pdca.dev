@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proposal: The instance surface of a packaged pdca-harness — PDCA Harness</title>
-<meta name="description" content="Draft 0009 decides that pdca-harness ships as a PyPI package">
+<meta name="description" content="Code references are to main @ 02a45db. Architecture chapters, ADRs 0017">
 <meta property="og:title" content="Proposal: The instance surface of a packaged pdca-harness — PDCA Harness">
-<meta property="og:description" content="Draft 0009 decides that pdca-harness ships as a PyPI package">
+<meta property="og:description" content="Code references are to main @ 02a45db. Architecture chapters, ADRs 0017">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -53,6 +53,8 @@ proposed. Move this file from <code>draft/</code> to <code>accepted/</code> when
 is never edited — a later proposal supersedes it, recorded in <code>../proposals/README.md</code>.
 If a decision is foundational rather than a change, it may instead warrant an ADR.</p>
 </blockquote>
+<p>Code references (<code>path:line</code>) are to <code>main</code> @ <code>02a45db</code>. Architecture chapters, ADRs 0017
+and later and other drafts are still edited, so they are cited by section, not by line.</p>
 <h2 id="motivation">Motivation</h2>
 <p>Draft <a href="/design/proposals/draft/0009-installable-package.html">0009</a> decides that pdca-harness ships as a PyPI package
 by default, with a Copier render kept only as an explicit eject (0009, &quot;Core decision&quot;).
@@ -64,7 +66,7 @@ companion with one constraint each (0009, &quot;Instance surface&quot;):</p>
 template owns and re-renders on every update, and files that are yours&quot;
 (<code>docs/10-upgrading-an-instance.md:5-8</code>). Without the render, that line is drawn anew.</li>
 <li><strong>What replaces a fork.</strong> Today a template-owned file is edited and marked
-<code>INSTANCE DELTA</code> (<code>docs/10-upgrading-an-instance.md:116-120</code>); wyrd carries about 2,300
+<code>INSTANCE DELTA</code> (<code>docs/10-upgrading-an-instance.md:174-178</code>); wyrd carries about 2,300
 lines of such patches (<code>docs/design/adr/0007-copier-template-distribution.md:27-29</code>).</li>
 <li><strong>What replaces <code>copier update</code>'s three-way merge,</strong> the way a new <code>pdca.toml</code> key or a
 changed agent reaches an instance today (<code>docs/10-upgrading-an-instance.md:47-58</code>).</li>
@@ -76,24 +78,27 @@ instance keeps today's shape and <code>copier update</code> (0009, &quot;Instanc
 rule runs through them: <strong>a file that a model, a vendor CLI, a gate or a human reads at a
 path inside the instance is written into the instance; code that only the package runs
 ships inside it.</strong> Claude Code discovers the agents on disk by walking up from its working
-directory (<code>template/src/pdca_harness/leaves.py:8066-8081</code>), and the inline families read
-the role body at <code>agents/&lt;name&gt;.md</code> under the instance root (<code>leaves.py:150-157</code>).</p>
+directory (<code>template/src/pdca_harness/leaf_confine.py:52-67</code>), and the inline families read
+the role body at <code>agents/&lt;name&gt;.md</code> under the instance root
+(<code>template/src/pdca_harness/leaves.py:208-215</code>).</p>
 <h3 id="item-1-extension-points-instead-of-forks">Item 1: extension points instead of forks</h3>
 <p><strong>Decision.</strong> An instance adapts the harness without ejecting in three instance-owned ways:</p>
 <ul>
 <li><strong>Config</strong> in <code>pdca.toml</code>, as vendor profiles already are: &quot;an instance can override or
 extend any profile from <code>pdca.toml</code> via <code>[families.&lt;name&gt;]</code> tables&quot;
 (<code>template/src/pdca_harness/families.py:10-16</code>; read at
-<code>template/src/pdca_harness/config.py:536-539</code>, <code>:975-976</code>).</li>
+<code>template/src/pdca_harness/config.py:540-543</code>, <code>:988-989</code>).</li>
 <li><strong>Overlays</strong>, instance-owned text the package composes with a shipped default it names.
 Three surfaces take one, and no other: <em>role bodies</em> (<code>template/agents/*.md.jinja</code>, which
 the Claude wrappers include, <code>template/.claude/agents/builder.md.jinja:25</code>); <em>artifact
 templates</em> (<code>templates/*.tpl</code>, which instances already extend by appending a field,
-<code>docs/10-upgrading-an-instance.md:167-171</code>); and <em>task prompts</em>, hard-coded in the driver
-today (<a href="https://github.com/eduralph/pdca-harness/issues/1058">#1058</a>). An overlay <strong>adds
+<code>docs/10-upgrading-an-instance.md:225-229</code>); and <em>task prompts</em>, hard-coded in the driver
+today (<a href="https://github.com/eduralph/pdca-harness/issues/1058">#1058</a>; how these surfaces
+sit against that issue and migration step 3 is open question 11). An overlay <strong>adds
 to</strong> its default and <strong>replaces</strong> it only when it says so by name; <code>doctor</code> lists every
 replacement as a WARN row, since a replaced default stops following the package's
-version. Where the default is a package-owned file (a role body, the Claude wrapper that
+version (<code>doctor --strict</code> escalates such a row: open question 9). Where the default is
+a package-owned file (a role body, the Claude wrapper that
 carries one, an artifact template), <code>pdca sync</code> writes the composed result, so the
 overlays are an input of what <code>sync</code> writes (item 2). A task prompt is no file: the
 driver composes its overlay when it builds the prompt.</li>
@@ -102,14 +107,14 @@ yours&quot;, <code>template/engine/README.md.jinja:8-11</code>) and the toolchai
 <code>scripts/bootstrap-tools.d/*.sh</code> (<code>template/scripts/bootstrap-tools.sh:12-13</code>,
 <code>:257-261</code>). Further code the driver loads for an instance, the planned <code>pdca_ext/</code>
 included (<code>docs/design/adr/0007-copier-template-distribution.md:29-30</code>), is held to
-0009's confinement row (0009, &quot;Instance surface&quot;, item 1).</li>
+0009's confinement row (0009, &quot;Instance surface&quot;, item 1; open question 11).</li>
 </ul>
 <p><strong>Not extension points (decided).</strong> The guards are package-owned and take no overlay: the
 STOP-discipline hook <code>builder_guard.py</code>, the <code>gh</code> shim that consults it
-(<code>template/src/pdca_harness/guard.py:56</code>), and the interactive leaves' exit check
+(<code>template/src/pdca_harness/guard.py:77</code>), and the interactive leaves' exit check
 <code>handoff_guard.py</code> (<code>template/.claude/hooks/handoff_guard.py:2-10</code>). An instance hook is no
 way round them: one in <code>.claude/settings.json</code> or <code>settings.local.json</code> already refuses Do
-(<code>leaves.py:5447-5450</code>).</p>
+(<code>leaves.py:3662-3665</code>).</p>
 <p><strong>Invariant.</strong> An extension point never writes into the installed package (0009, &quot;Instance
 surface&quot;, item 1). <code>pdca sync</code> leaves the instance's config, overlays and code byte for
 byte; an upgrade changes them only through a schema migration the operator runs (item 3).</p>
@@ -141,15 +146,15 @@ rest.</li>
 </ul>
 <p><strong>Conditional rows (decided).</strong> No package-owned file or part depends on which family runs
 a leaf. <code>pdca.toml</code> decides that, per leaf and per brief: each interactive leaf names its
-own <code>family</code> (<code>template/pdca.toml.jinja:649-651</code>, <code>:740-790</code>), and a builder variant
-carries its own (<code>leaves.py:2216</code>) and is picked by the brief at run time
-(<code>leaves.py:3133-3135</code>). So <code>sync</code> writes every Claude wrapper and <code>AGENTS.md</code> whatever the
+own <code>family</code> (<code>template/pdca.toml.jinja:651-653</code>, <code>:752-808</code>), and a builder variant
+carries its own (<code>leaves.py:2312</code>) and is picked by the brief at run time
+(<code>leaves.py:3229-3231</code>). So <code>sync</code> writes every Claude wrapper and <code>AGENTS.md</code> whatever the
 families, as the template already ships the builder and reviewer wrappers because it
 &quot;can't see runtime pdca.toml variants&quot; (<code>copier.yml:39-44</code>). A conditional row is a whole
 package-owned file gated on an answer in the answers record (below), never on <code>pdca.toml</code>;
 no merge file is conditional.</p>
-<p><strong>Classification of <code>template/</code></strong>: every top-level entry on this base, plus the entries
-under <code>template/.claude/</code>, <code>template/scripts/</code> and <code>template/docs/</code>. A row that is
+<p><strong>Classification of <code>template/</code></strong>: every top-level entry at <code>main</code> @ <code>02a45db</code>, plus the
+entries under <code>template/.claude/</code>, <code>template/scripts/</code> and <code>template/docs/</code>. A row that is
 conditional today names the answer that decides it (<code>copier.yml:33-54</code>).</p>
 <table>
 <thead>
@@ -163,37 +168,37 @@ conditional today names the answer that decides it (<code>copier.yml:33-54</code
 <tr>
 <td><code>.claude/agents/*.md</code></td>
 <td>P</td>
-<td>Every shipped Claude wrapper, each carrying its composed role body; Claude Code discovers them on disk (<code>leaves.py:8066-8081</code>).</td>
+<td>Every shipped Claude wrapper, each carrying its composed role body; Claude Code discovers them on disk (<code>leaf_confine.py:52-67</code>).</td>
 </tr>
 <tr>
 <td><code>.claude/agents/{planner,signoff,act,publisher}.md</code></td>
 <td>P, whatever the families</td>
-<td>Today rendered only when <code>interactive_family</code> is <code>claude</code> (<code>copier.yml:46-52</code>), though each of these leaves names its own family in <code>pdca.toml</code> (<code>template/pdca.toml.jinja:740-790</code>).</td>
+<td>Today rendered only when <code>interactive_family</code> is <code>claude</code> (<code>copier.yml:46-52</code>), though each of these leaves names its own family in <code>pdca.toml</code> (<code>template/pdca.toml.jinja:752-808</code>).</td>
 </tr>
 <tr>
 <td><code>.claude/hooks/builder_guard.py</code></td>
 <td>P, if <code>ship_merge_guard</code></td>
-<td>Conditional today (<code>copier.yml:34</code>); the hook the <code>gh</code> shim consults (<code>guard.py:56</code>).</td>
+<td>Conditional today (<code>copier.yml:34</code>); the hook the <code>gh</code> shim consults (<code>guard.py:77</code>). Today's file looks for its parser in the instance's <code>.venv</code> (open question 6).</td>
 </tr>
 <tr>
 <td><code>.claude/hooks/handoff_guard.py</code>, <code>.claude/commands/handoff.md</code></td>
 <td>P</td>
-<td>The interactive leaves' exit check and the <code>/handoff</code> command that runs it (<code>template/.claude/hooks/handoff_guard.py:2-10</code>).</td>
+<td>The interactive leaves' exit check and the <code>/handoff</code> command that runs it (<code>template/.claude/hooks/handoff_guard.py:2-10</code>). Today's file imports the driver from the instance's <code>src/</code> (open question 6).</td>
 </tr>
 <tr>
 <td><code>.claude/settings.json</code></td>
 <td>M</td>
-<td>The package's sandbox and permission rules plus the instance's, whose <code>deny</code> and <code>ask</code> rules the driver merges into a builder's seed (<code>leaves.py:5447-5450</code>). The machine-local <code>settings.local.json</code> is not in <code>template/</code> and stays the instance's.</td>
+<td>The package's sandbox and permission rules plus the instance's, whose <code>deny</code> and <code>ask</code> rules the driver merges into a builder's seed (<code>leaves.py:3662-3665</code>). The machine-local <code>settings.local.json</code> is not in <code>template/</code> and stays the instance's.</td>
 </tr>
 <tr>
 <td><code>.github/workflows/check-gates.yml</code></td>
 <td>P, if <code>ship_ci_workflow</code></td>
-<td>Conditional today (<code>copier.yml:33</code>).</td>
+<td>Conditional today (<code>copier.yml:33</code>). Today's file installs the driver with <code>pip install -e .</code> (open question 6).</td>
 </tr>
 <tr>
 <td><code>.gitignore</code></td>
 <td>M</td>
-<td>The harness's patterns, such as what the driver creates at run time (<code>template/.gitignore.jinja:15-49</code>), plus the instance's own.</td>
+<td>The harness's patterns, such as what the driver creates at run time (<code>template/.gitignore.jinja:15-54</code>), plus the instance's own.</td>
 </tr>
 <tr>
 <td><code>.pre-commit-config.yaml</code></td>
@@ -223,7 +228,7 @@ conditional today names the answer that decides it (<code>copier.yml:33-54</code
 <tr>
 <td><code>Makefile</code>, <code>pyproject.toml</code></td>
 <td>D</td>
-<td>A package instance needs no rendered <code>Makefile</code> and builds no distribution (0009, &quot;Wheel contents&quot;, &quot;Package identity&quot;).</td>
+<td>A package instance needs no rendered <code>Makefile</code> and builds no distribution (0009, &quot;Wheel contents&quot;, &quot;Package identity&quot;). What takes over <code>make setup</code> is open question 12.</td>
 </tr>
 <tr>
 <td><code>PCDA/</code></td>
@@ -233,7 +238,7 @@ conditional today names the answer that decides it (<code>copier.yml:33-54</code
 <tr>
 <td><code>agents/*.md</code></td>
 <td>P</td>
-<td>Canonical role bodies, composed with their overlays; inline families read them at the instance root (<code>leaves.py:150-157</code>).</td>
+<td>Canonical role bodies, composed with their overlays; inline families read them at the instance root (<code>leaves.py:208-215</code>).</td>
 </tr>
 <tr>
 <td><code>docs/INTEGRATION.md</code></td>
@@ -243,7 +248,7 @@ conditional today names the answer that decides it (<code>copier.yml:33-54</code
 <tr>
 <td><code>docs/fork-discipline.md</code></td>
 <td>P</td>
-<td>The generic fork rules the agents cite (<code>docs/10-upgrading-an-instance.md:147</code>).</td>
+<td>The generic fork rules the agents cite (<code>docs/10-upgrading-an-instance.md:205</code>).</td>
 </tr>
 <tr>
 <td><code>docs/principles.md</code></td>
@@ -283,7 +288,7 @@ conditional today names the answer that decides it (<code>copier.yml:33-54</code
 <tr>
 <td><code>scripts/checks/</code></td>
 <td>P</td>
-<td>Reference gate scripts, which a gate row names by instance path (<code>template/pdca.toml.jinja:1136</code>).</td>
+<td>Reference gate scripts, which a gate row names by instance path (<code>template/pdca.toml.jinja:1160</code>).</td>
 </tr>
 <tr>
 <td><code>scripts/install.ps1</code></td>
@@ -298,7 +303,7 @@ conditional today names the answer that decides it (<code>copier.yml:33-54</code
 <tr>
 <td><code>templates/*.tpl</code></td>
 <td>P</td>
-<td>Artifact templates the driver and the agents fill (<code>config.py:903</code>), composed with their overlays (item 1).</td>
+<td>Artifact templates the driver and the agents fill (<code>config.py:915</code>), composed with their overlays (item 1).</td>
 </tr>
 <tr>
 <td><code>tests/</code></td>
@@ -319,7 +324,8 @@ and <code>{% if ship_merge_guard %}</code> (<code>template/.claude/agents/builde
 <code>template/.claude/agents/publisher.md.jinja:6</code>), the role bodies branch on
 <code>contribution_model</code> (<code>template/agents/builder.md.jinja:38-41</code>), and <code>CLAUDE.md</code>,
 <code>AGENTS.md</code>, <code>pdca.toml</code> and <code>docs/INTEGRATION.md</code> are <code>.jinja</code> too. A stdlib-only package
-(<a href="/design/adr/0008-stdlib-only-python.html">ADR-0008</a>) cannot run Jinja. <em>Decided:</em> a
+(<a href="/design/adr/0024-one-pinned-shell-reader.html">ADR-0024</a>, which supersedes ADR-0008) cannot
+run Jinja. <em>Decided:</em> a
 package-owned file, and the package's part of a merge file, is a <strong>pure function of three
 inputs</strong>: the installed package version, the instance's answers and its overlays (item 1).
 The answers live in an <strong>answers record</strong>, an instance-owned file of its own and not
@@ -345,7 +351,9 @@ the instance owns (an overlay, a merge file's instance part, a file of its own) 
 (item 1); for a file the instance added where its inputs now call for a package-owned or
 merge file, moving it aside or turning the answer back off. As 0009 makes the driver and
 the prompts it runs one release (0009, &quot;Alternatives considered&quot;, (c)), the driver starts
-no model leaf while the row fails, as for 0009's tamper row (0009, &quot;Item 4&quot;).</p>
+no model leaf while the row fails, as for 0009's tamper row (0009, &quot;Item 4&quot;). Which other
+commands the row stops is open question 8, and what the row means for an instance whose
+installed package moves is open question 7.</p>
 <p><strong>Sync invariant (decided).</strong> <em><code>pdca sync</code> writes only package-owned files and the
 package's part of merge files, and removes only those its inputs no longer call for. It
 never overwrites or deletes a file or part the instance changed, a file the instance added,
@@ -354,8 +362,8 @@ would, naming each one.</em> Changed means different from what the package last 
 by <code>init</code>, <code>sync</code> or migration; added means the package never wrote it.</p>
 <h3 id="item-3-pdcatoml-schema-migration">Item 3: <code>pdca.toml</code> schema migration</h3>
 <p>Today <code>pdca.toml</code> has no schema version (<code>template/pdca.toml.jinja</code> holds no such key), and
-the loader reads every table and key with a default (<code>Config.load</code>, <code>config.py:630-984</code>;
-<code>templates_dir</code> at <code>:903</code>, for one). <code>copier update</code> merges changed template lines in, and
+the loader reads every table and key with a default (<code>Config.load</code>, <code>config.py:634-997</code>;
+<code>templates_dir</code> at <code>:915</code>, for one). <code>copier update</code> merges changed template lines in, and
 a conflict marker it leaves stops every <code>pdca</code> command at config load
 (<code>docs/10-upgrading-an-instance.md:53-57</code>).</p>
 <p><strong>Decision: a versioned schema with a migration command.</strong> <code>pdca.toml</code> carries a schema
@@ -375,15 +383,18 @@ through a schema migration.</li>
 </ul>
 <p><strong>What replaces the three-way merge elsewhere.</strong> Nothing needs to: <code>sync</code> rewrites a
 package-owned file whole, never touches an instance-owned one, and replaces only the
-package's part of a merge file (item 2). A change to the <code>docs/INTEGRATION.md</code> skeleton
+package's part of a merge file (item 2). That leaves the stock rows and leaf commands an
+instance's <code>pdca.toml</code> took from the template with no way to follow a release (open
+question 12). A change to the <code>docs/INTEGRATION.md</code> skeleton
 reaches an instance through the release notes (Backward compatibility). <strong>Bundle files</strong>
 stay under ADR-0016's rule that every step keeps them compatible
 (<code>docs/design/adr/0016-strangler-migration.md:34-36</code>); rewriting one would be a migration
 under the invariants above.</p>
 <h3 id="item-6-migration-of-existing-rendered-instances">Item 6: migration of existing rendered instances</h3>
 <p><strong>Decision.</strong> Moving a rendered instance onto the package is an opt-in step off the eject
-(0009, &quot;Instance surface&quot;, item 6). pdca-pdca takes it; wyrd-pdca stays rendered by choice
-and keeps <code>copier update</code>. Once the move is a supported path, the release CI exercises it
+(0009, &quot;Instance surface&quot;, item 6). pdca-pdca takes it; as its command is not <code>pdca</code>, its
+move waits on open question 3 (open question 10). wyrd-pdca stays rendered by choice and
+keeps <code>copier update</code>. Once the move is a supported path, the release CI exercises it
 (0009, &quot;Item 5&quot;).</p>
 <p><strong>Migration invariant (decided).</strong> <em>Migration never deletes, overwrites or edits a file the
 instance changed or added, and it refuses before its first write when it would.</em> Changed
@@ -409,7 +420,7 @@ it reads names something the move takes away, and it refuses before its first wr
 one does.</em> The guarantee reaches exactly as far as that reading:</p>
 <ul>
 <li><strong>What it reads:</strong> each command <code>pdca.toml</code> holds that the driver runs from the instance
-root, as Check runs a gate row (<code>template/src/pdca_harness/gates.py:243</code>); and the text,
+root, as Check runs a gate row (<code>template/src/pdca_harness/gates.py:253</code>); and the text,
 as the move leaves it, of each file in the instance that such a command names by path,
 and in turn of each instance file named by path in that text.</li>
 <li><strong>What the move takes away:</strong> each entry migration removes (D, S), and what those entries
@@ -419,10 +430,10 @@ after <code>cli_name</code> (<code>template/pyproject.toml.jinja:16-17</code>; i
 <code>template/Makefile:16</code>, <code>:53-61</code>), unless that name is <code>pdca</code> and resolves, on migration's
 <code>PATH</code>, to the installed package's one console script (0009, &quot;Package identity&quot;). The
 stock gating T4 row names it, as it runs <code>{{ cli_name }} contribcheck</code>
-(<code>template/pdca.toml.jinja:1228</code>).</li>
+(<code>template/pdca.toml.jinja:1252</code>).</li>
 <li><strong>Where it stops:</strong> a command migration does not read is outside the guarantee. That is a
 <code>pdca.toml</code> command the driver runs elsewhere, as a <code>host_ci</code> row runs from the target's
-patched tree (<code>gates.py:694-696</code>); a command nothing in <code>pdca.toml</code> leads to, such as the
+patched tree (<code>gates.py:736-738</code>); a command nothing in <code>pdca.toml</code> leads to, such as the
 instance's own CI workflows, its commit and toolchain hooks or the operator's shell; the
 text of a program reached other than by a path in the instance, as through <code>PATH</code>; and a
 name a script assembles at run time, as from a variable. Such a command may still name a
@@ -434,7 +445,7 @@ a cycle: it starts no leaf and runs no gate. It refuses before its first write w
 working tree has uncommitted changes, so the pre-migration state is always a commit; when a
 write above would land on a changed or added file; and when a command it reads names
 something the move takes away; listing each one. A refusal names the way out: an
-<code>INSTANCE DELTA</code> (<code>docs/10-upgrading-an-instance.md:116-120</code>) in a package-owned file
+<code>INSTANCE DELTA</code> (<code>docs/10-upgrading-an-instance.md:174-178</code>) in a package-owned file
 becomes an overlay, an upstream fix or a dropped change; the instance's own lines in a
 merge file are set aside, for its instance part once migrated; a change in a dropped or
 shipped entry goes upstream or is dropped; and a command it names comes out for the move,
@@ -458,26 +469,30 @@ committed a migration becomes ejected again by reverting that commit and the re-
 it, and by removing its <code>cli_name</code> shim or alias where it has one (Open question 3). Either
 way, reverting the commit that took a command out for the move restores that command.</p>
 <p><strong>The reference render</strong> needs Copier and Jinja. Copier runs as an external tool, as
-ADR-0008 already allows (<code>docs/design/adr/0008-stdlib-only-python.md:21-22</code>); the package
-imports neither.</p>
+ADR-0008 allowed (<code>docs/design/adr/0008-stdlib-only-python.md:22-23</code>) and ADR-0024, which
+supersedes it, keeps (&quot;Consequences&quot;); the package imports neither.</p>
 <h3 id="constraints-this-design-keeps">Constraints this design keeps</h3>
 <ul>
-<li><strong><a href="/design/adr/0008-stdlib-only-python.html">ADR-0008</a>, stdlib only:</strong> <code>init</code>, <code>sync</code>, the
-drift check and migration import no third-party package.</li>
+<li><strong><a href="/design/adr/0024-one-pinned-shell-reader.html">ADR-0024</a>, stdlib only but for one pin</strong>
+(it supersedes ADR-0008): <code>init</code>, <code>sync</code>, the drift check and migration import no
+third-party package. What ADR-0024 decides about where the pinned parser is installed and
+how the STOP guard finds it does not hold as written for a package instance (open
+question 6).</li>
 <li><strong><a href="/design/adr/0016-strangler-migration.html">ADR-0016</a>, instances are not pinned</strong>
 (<code>0016-strangler-migration.md:27</code>): <code>sync</code> writes what the installed version holds, which
 follows 0009's upgrade rule (0009, &quot;Constraints this design keeps&quot;); a version the
-package records of its own writes is a record, not a hold.</li>
-<li><strong><a href="/design/adr/0018-proposal-and-spec-process.html">ADR-0018</a>, proposal process</strong> (<code>status: Proposed</code>, <code>0018-proposal-and-spec-process.md:4</code>): this draft is not the plan of record
-until accepted (<code>:36-38</code>). At acceptance it feeds, with 0009, the ADR that supersedes
-ADR-0007 under <a href="/design/adr/0019-supersession.html">ADR-0019</a> (0009, &quot;Core decision&quot;).</li>
+package records of its own writes is a record, not a hold. The drift row still ties the
+instance's files to one installed version (open question 7).</li>
+<li><strong><a href="/design/adr/0018-proposal-and-spec-process.html">ADR-0018</a>, proposal process</strong> (<code>status: Proposed</code>): this draft is not the plan of record until accepted (ADR-0018, &quot;Proposals&quot;).
+At acceptance it feeds, with 0009, the ADR that supersedes ADR-0007 under
+<a href="/design/adr/0019-supersession.html">ADR-0019</a> (0009, &quot;Core decision&quot;).</li>
 </ul>
 <h2 id="alternatives-considered">Alternatives considered</h2>
 <ul>
 <li><strong>Item 2: read package-owned files from the package at run time.</strong> Nothing could drift
 and <code>sync</code> would not exist. Not chosen: Claude Code discovers agents on disk
-(<code>leaves.py:8066-8081</code>), a gate row names its script by instance path
-(<code>template/pdca.toml.jinja:1136</code>), and an operator could not see what an upgrade changed.</li>
+(<code>leaf_confine.py:52-67</code>), a gate row names its script by instance path
+(<code>template/pdca.toml.jinja:1160</code>), and an operator could not see what an upgrade changed.</li>
 <li><strong>Item 2: keep the instance files rendered by Copier, package only the driver.</strong> 0009's
 alternative (c), rejected there and not re-opened here.</li>
 <li><strong>Item 2: keep today's family conditions for <code>AGENTS.md</code> and the interactive wrappers.</strong>
@@ -486,7 +501,7 @@ source the condition reads. On the recorded answers, a leaf that <code>pdca.toml
 another family runs without its file, which the template already avoids for the builder
 and reviewer (<code>copier.yml:39-44</code>). On <code>pdca.toml</code>'s routing, what <code>sync</code> writes would turn
 on instance config, and on a variant picked per brief at run time
-(<code>leaves.py:3133-3135</code>), which no <code>sync</code> can foresee.</li>
+(<code>leaves.py:3229-3231</code>), which no <code>sync</code> can foresee.</li>
 <li><strong>Item 2: record the answers in <code>pdca.toml</code>.</strong> One file fewer. Not chosen: it is the file
 instances edit most (<code>docs/10-upgrading-an-instance.md:34</code>), so migration would have to
 edit a changed file, which its invariant forbids, and the package would own lines of it.</li>
@@ -544,8 +559,9 @@ migration runs in 0009's package-upgrade suite (0009, &quot;Item 5&quot;, suite 
 every overlay replacement shows as a WARN row in <code>doctor</code>.</li>
 </ul>
 <p>Quality scenarios: the fail-closed scenarios of
-<a href="/design/architecture/10-quality-risks-glossary.html">architecture §10</a> (Q7 and Q10,
-<code>10-quality-risks-glossary.md:26</code>, <code>:29</code>) hold unchanged for a package instance.</p>
+<a href="/design/architecture/10-quality-risks-glossary.html">architecture §10</a> (Q7 and Q10) hold
+unchanged for a package instance. Which of the criteria above a test can show is open
+question 13.</p>
 <h2 id="security-impact">Security impact</h2>
 <p>This proposal adds three inputs, and makes the answers record and the overlays inputs of
 what the package writes.</p>
@@ -560,11 +576,11 @@ The answers record also holds <code>ship_merge_guard</code>, which a host turns 
 governance enforces the STOP discipline (<code>copier.yml:237-239</code>). With it off, <code>sync</code> writes
 no guard hook and no registration of one, the shape a render with the answer off has today
 (<code>copier.yml:34</code>; <code>template/.claude/agents/builder.md.jinja:10-22</code>): the Claude builder
-launches with no hook (<code>template/tests/test_builder_sandbox_claude.py:1070-1071</code>), and a
-builder of another family gets no <code>gh</code> shim (<code>guard.py:58-59</code>). That goes further than
+launches with no hook (<code>template/tests/test_builder_sandbox_claude.py:1080-1081</code>), and a
+builder of another family gets no <code>gh</code> shim (<code>guard.py:79-80</code>). That goes further than
 deleting the hook alone does today, which also leaves the other families without the shim
 but makes the Claude builder refuse Do while its wrapper still registers the hook
-(<code>leaves.py:6175-6180</code>; <code>test_builder_sandbox_claude.py:1230-1232</code>). It goes no further
+(<code>leaves.py:4390-4395</code>; <code>test_builder_sandbox_claude.py:1240-1242</code>). It goes no further
 than a leaf nothing confines reaches today by deleting the hook and editing its
 registration out of the wrappers. A changed answer alone changes no file: the drift row
 fails, and model leaves stop, until <code>sync</code> runs, which removes the guard as a diff for the
@@ -573,7 +589,7 @@ the row detects and does not prevent. <code>sync</code> writes only what the ver
 and never overwrites an instance change. Writing every Claude wrapper whatever the
 families adds no input, and a leaf that <code>pdca.toml</code> moves to Claude finds its wrapper and
 the wrapper's hooks, such as the publisher's STOP hook under <code>ship_merge_guard</code>
-(<code>template/.claude/agents/publisher.md.jinja:11-21</code>).</p>
+(<code>template/.claude/agents/publisher.md.jinja:11-28</code>).</p>
 <p><strong>Instance overlays</strong> are instance-owned text that becomes part of a leaf's prompt or of an
 artifact a leaf fills, so whoever can write the instance can change what a leaf is told, as
 by editing a role body today. Two limits hold: no overlay reaches the guards, which are
@@ -605,7 +621,8 @@ first come out, to be re-added once the move is committed; migration refuses unt
 have.</li>
 <li><strong><code>docs/INTEGRATION.md</code></strong> no longer receives skeleton changes by merge; a release that
 adds an integration item says so in its notes.</li>
-<li><strong>Commands</strong> keep their names and arguments (Open question 3); <strong>bundles</strong> are unchanged.</li>
+<li><strong>Commands</strong> keep their names and arguments (Open question 3; 0009 says the command is
+<code>pdca</code>, open question 10); <strong>bundles</strong> are unchanged.</li>
 </ul>
 <h2 id="open-questions">Open questions</h2>
 <ol>
@@ -632,7 +649,7 @@ own command, naming a shim that <code>pdca init</code> writes or an alias, and h
 confinement row (0009, &quot;Instance surface&quot;, item 2). The name exists so instances on one
 machine do not collide on one global command (<code>copier.yml:90-93</code>). Plain <code>pdca</code> works
 in every package instance regardless, as it finds the instance by walking up from the
-working directory to <code>pdca.toml</code> (<code>config.py:1038-1046</code>). Options:</p>
+working directory to <code>pdca.toml</code> (<code>config.py:1051-1059</code>). Options:</p>
 <ul>
 <li>(a) a shim named <code>cli_name</code> that runs the installed <code>pdca</code>, written beside the install
 and never inside the instance, so 0009's confinement row covers it. It is present only
@@ -649,7 +666,7 @@ an instance gets one and so would reopen that point with 0009.</li>
 Under each option a row that runs <code>cli_name</code>, such as the stock T4 row, comes out before
 the move and goes back once it is committed (item 6): under (a) by that name, once the
 shim exists; under (b) or (c) as <code>pdca</code>, since a gate runs its command with <code>shell=True</code>
-(<code>template/src/pdca_harness/gates.py:1048</code>), a non-interactive <code>/bin/sh -c</code> that reads
+(<code>template/src/pdca_harness/gates.py:1706</code>), a non-interactive <code>/bin/sh -c</code> that reads
 no alias of the operator's own shell.</p>
 </li>
 <li>
@@ -662,6 +679,96 @@ found by the path of what it changes.</p>
 commands and templates and leaves the classification here; the table adds <code>PCDA/</code>, the
 generic docs, the reference checks, the secret guard, the merge files' package parts and
 the instance-owned skeletons. If 0009 is accepted with a closed list, the two must agree.</p>
+</li>
+<li>
+<p><strong>[OPEN] Package-owned files that assume the rendered layout.</strong> Three files the table
+classes P cannot be written as they stand today. <code>handoff_guard.py</code> imports the driver
+from <code>src/</code> under the instance root (<code>template/.claude/hooks/handoff_guard.py:36-43</code>),
+and <code>/handoff</code> runs it with <code>python3</code> (<code>template/.claude/commands/handoff.md.jinja:16</code>).
+<code>builder_guard.py</code> looks for its parser in the instance's <code>.venv</code> and tells the operator
+to run <code>make install</code> (<code>template/.claude/hooks/builder_guard.py:640-652</code>, <code>:248</code>).
+<code>check-gates.yml</code> installs the driver with <code>pip install -e .</code>
+(<code>template/.github/workflows/check-gates.yml.jinja:30</code>). A package instance has no
+<code>src/</code>, <code>Makefile</code> or <code>pyproject.toml</code> (item 2), and ADR-0024 decides those <code>.venv</code>
+lookups and an install into &quot;the instance's environment&quot; (&quot;Decision&quot;), while 0009 names
+only ADR-0007 for supersession (0009, open question 5). Not decided: what each file
+holds in a package instance, how its CI installs the package and at which version, and
+how the equivalence test under &quot;Graduation criteria&quot; treats a file that must differ from
+a render.</p>
+</li>
+<li>
+<p><strong>[OPEN] Upgrade, rollback, version skew and a bundle in flight.</strong> The drift invariant
+ties the package's content in the instance to &quot;the installed version&quot;, and the driver
+starts no model leaf while the two differ, while 0009 adds no pin and has a package
+instance follow the newest final (0009, &quot;Constraints this design keeps&quot;; 0009, open
+question 6). Not decided here: what a second instance on the host, a second operator or
+CI does when the installed package and the committed files are of different versions;
+whether <code>sync</code> from an earlier version can take back what a later one wrote, as each
+version knows only its own files; how an instance returns from a schema migration when
+the earlier package refuses the newer <code>pdca.toml</code> (item 3) and no step runs backwards;
+and what an upgrade or a <code>sync</code> does to a bundle in flight, which
+<code>docs/10-upgrading-an-instance.md:117-120</code> covers for a rendered instance today.</p>
+</li>
+<li>
+<p><strong>[OPEN] What a failed drift row stops, and what <code>sync</code>, <code>init</code> and migration
+require.</strong> Item 2 says the driver starts no model leaf while the drift row fails, and
+&quot;Security impact&quot; says <code>sync</code> writes only what the verified package holds. Neither says
+whether the commands that start no model leaf (recording a sign-off, <code>publish</code>, merge
+mode, <code>gates</code>) run while the row fails, nor whether <code>init</code>, <code>sync</code> and migration, which
+write the guards into the instance, refuse while 0009's tamper row fails (0009, open
+question 7). Not decided: both.</p>
+</li>
+<li>
+<p><strong>[OPEN] <code>doctor --strict</code> and the WARN rows of a package instance.</strong> Every overlay
+replacement is a WARN row (item 1), and so is 0009's user-mode confinement row;
+<code>doctor --strict</code>, which the docs recommend for CI
+(<code>docs/01-render-and-integrate.md:507</code>), escalates both. An instance that replaces one
+default, or runs in the default install mode, then never passes <code>--strict</code> (0009, open
+question 8). Not decided: whether a replacement is meant to fail a strict run, or is
+reported at a level that <code>--strict</code> leaves alone.</p>
+</li>
+<li>
+<p><strong>[OPEN] Open question 3 decides a graduation criterion.</strong> 0009 leaves the command of
+an instance whose <code>cli_name</code> is not <code>pdca</code> to this draft (0009, &quot;Instance surface&quot;,
+item 2), and open question 3 holds it open. &quot;Graduation criteria&quot; needs pdca-pdca to
+run as a package instance; its command is <code>pdca-pdca</code> (architecture §7.3), and the
+stock gating T4 row runs <code>{{ cli_name }} contribcheck</code>
+(<code>template/pdca.toml.jinja:1252</code>). The leaning, a shim beside the install, is not in
+the instance's repository, so another clone or CI has no such command. 0009's &quot;Backward
+compatibility&quot; says the command is <code>pdca</code>; this draft's says commands keep their names.
+Not decided: the mechanism, and which of the two statements holds.</p>
+</li>
+<li>
+<p><strong>[OPEN] <code>pdca_ext/</code>, migration steps 3 and 5, and #1058.</strong> Proposal 0002 places
+instance policies in &quot;an instance's <code>pdca_ext/</code> package&quot; (its step 5;
+<code>accepted/0002-target-architecture.md:52</code>, <code>:86</code>), and item 1 holds such code to 0009's
+confinement row, which a directory inside the instance cannot meet in a hardened mode
+while leaves run as its owner (0009, open question 10). Item 1 also fixes three overlay
+surfaces, while step 3 (role extraction, planned ADR-0011) and
+<a href="https://github.com/eduralph/pdca-harness/issues/1058">#1058</a> (on milestone 0.61.1) are
+to change how role bodies and task prompts are held, and architecture §9 puts packaging
+on no milestone. Not decided: whether the overlay surfaces are defined before or after
+those changes, and what <code>pdca_ext/</code> is in a package instance.</p>
+</li>
+<li>
+<p><strong>[OPEN] How <code>pdca.toml</code> stock rows and <code>make setup</code> reach a package instance.</strong>
+<code>pdca.toml</code> is instance-owned and <code>sync</code> never writes it, yet the template's file
+carries live stock rows, such as the gating T4 row (<code>template/pdca.toml.jinja:1252</code>),
+and each leaf's command line (<code>:558-559</code>, <code>:752-808</code>), which a rendered instance
+receives by merge (<code>docs/10-upgrading-an-instance.md:34</code>). Item 3 routes new behaviour
+through defaults in code or a schema migration, and names release notes only for
+<code>docs/INTEGRATION.md</code>. The <code>Makefile</code> is dropped, and its <code>setup</code> target, which writes
+the local read permissions and activates the secret guard (<code>template/Makefile:33-45</code>),
+is not among the scripts classed S. Not decided: how a corrected stock row or leaf
+command reaches an instance, and what replaces <code>make setup</code>.</p>
+</li>
+<li>
+<p><strong>[OPEN] Graduation criteria that cannot be checked.</strong> &quot;pdca-pdca runs as a package
+instance, wyrd-pdca still updates with <code>copier update</code>&quot; names two other repositories,
+which no test of this one can show. The equivalence test compares P files with a Copier
+render, but some P files must differ from it (open question 6). &quot;Hold unchanged for a
+package instance&quot; names scenarios (Q7, Q10) and no test that shows it. Not decided: the
+evidence each of these takes.</p>
 </li>
 </ol>
 <h3 id="deferred-to-implementation">Deferred to implementation</h3>
@@ -691,9 +798,9 @@ reports a disagreement, or shipped text that names the <code>pdca.toml</code> ke
 <li>How host tooling run from the package finds the instance: <code>bootstrap-tools.sh</code> uses its
 own location (<code>template/scripts/bootstrap-tools.sh:22</code>), <code>size-calibrate</code> the working
 directory (<code>template/scripts/size-calibrate:591-592</code>).</li>
-<li>Whether <code>[paths].templates_dir</code> (<code>config.py:903</code>) stays a way to swap every artifact
-template at once: the driver's prompts name that directory (<code>leaves.py:1837-1839</code>,
-<code>:3001</code>, <code>:11714</code>), but role bodies name <code>templates/…</code> literally
+<li>Whether <code>[paths].templates_dir</code> (<code>config.py:915</code>) stays a way to swap every artifact
+template at once: the driver's prompts name that directory (<code>leaves.py:1933-1935</code>,
+<code>:3097</code>, <code>:8171</code>), but role bodies name <code>templates/…</code> literally
 (<code>template/agents/planner.md.jinja:9</code>, <code>template/agents/publisher.md.jinja:11</code>).</li>
 </ul>
 </li>
@@ -721,11 +828,11 @@ path the instance already uses.</li>
 package part equals the reference render.</li>
 <li>How migration matches what a command it reads names, for its success invariant: the
 program and paths a <code>pdca.toml</code> row names, resolved as <code>doctor</code> resolves the
-<code>notes_cmd</code> tool (<code>template/src/pdca_harness/doctor.py:1126-1130</code>); and a command a
+<code>notes_cmd</code> tool (<code>template/src/pdca_harness/doctor.py:1194-1198</code>); and a command a
 script runs from another directory, such as the target's worktree, where <code>make</code> uses
 the target's <code>Makefile</code>, not the instance's.</li>
 <li>Instance-owned prose that names a removed entry, such as the rendered <code>README.md</code>'s
-<code>make install</code> (<code>template/README.md.jinja:44-46</code>, <code>:108-110</code>): nothing runs it, so the
+<code>make install</code> (<code>template/README.md.jinja:46-48</code>, <code>:110-112</code>): nothing runs it, so the
 success invariant leaves it alone; whether migration lists it too.</li>
 </ul>
 </li>

@@ -63,7 +63,7 @@ depends on a format.</p>
 <tr>
 <td>The PDCA quality-cycle model (beats, artifacts, automation, gating)</td>
 <td><a href="/spec/"><code>template/PCDA/quality-cycle/</code></a>, by reference</td>
-<td>Stable; vendored into every rendered project. Follows the harness: current for 0.60, changes listed in its <a href="/spec/00-overview.html#changelog">overview</a></td>
+<td>Living, outside the lifecycle of ADR-0018; vendored into every rendered project. Follows the harness: current for 0.60, changes listed in its <a href="/spec/00-overview.html#changelog">overview</a></td>
 </tr>
 <tr>
 <td>Bundle document format v1 (<code>brief.md</code>, <code>SUMMARY.md</code>, the JSON records, the gate marker protocol, the decision tokens)</td>
@@ -83,7 +83,9 @@ depends on a format.</p>
 </tbody>
 </table>
 <p>The quality-cycle model stays in <code>template/PCDA/</code> so that every rendered project carries the
-same text; this index points at it instead of holding a second copy.</p>
+same text; this index points at it instead of holding a second copy. It is not versioned or
+frozen like a spec written here: it has no <code>v&lt;N&gt;</code>, <code>docs-immutability</code> does not cover it, and
+it changes in the pull request that changes the behaviour it describes (ADR-0018).</p>
 <p>Until the bundle-format spec exists, the shape of the bundle files is defined in three places
 that can disagree: spec doc 02 (cycle artifacts), the <code>templates/*.tpl</code> files, and the parsers
 in <code>assemble.py</code>, <code>signoff.py</code>, <code>state.py</code> and <code>autoiterate.py</code>. That gap is risk R5 in

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proposal: Per-role OS users for the loop — PDCA Harness</title>
-<meta name="description" content="Proposal 0006 , #960) uses two OS users for an">
+<meta name="description" content="Code references are to main @ 02a45db">
 <meta property="og:title" content="Proposal: Per-role OS users for the loop — PDCA Harness">
-<meta property="og:description" content="Proposal 0006 , #960) uses two OS users for an">
+<meta property="og:description" content="Code references are to main @ 02a45db">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -53,6 +53,7 @@ proposed. Move this file from <code>draft/</code> to <code>accepted/</code> when
 is never edited — a later proposal supersedes it, recorded in <code>../proposals/README.md</code>.
 If a decision is foundational rather than a change, it may instead warrant an ADR.</p>
 </blockquote>
+<p>Code references are to <code>main</code> @ <code>02a45db</code>.</p>
 <h2 id="motivation">Motivation</h2>
 <p>Proposal 0006 (<a href="/design/proposals/draft/0006-least-privilege-agent-identity.html">draft</a>, #960) uses two OS users for an
 unattended loop. The <strong>loop user</strong> holds no GitHub credential. A separate
@@ -92,7 +93,8 @@ design moves risk onto, and section 4 deals with it.</p>
 <h2 id="design">Design</h2>
 <h3 id="1-roles-and-users">1. Roles and users</h3>
 <p>Per loop, four users. The names are suffixes of the loop name, which <code>setup-loop-user.sh</code>
-(0006 §5) creates:</p>
+(0006 §5) creates. That script and the minter are not in the template yet (open question 6).
+The table does not place every model leaf (open question 5):</p>
 <table>
 <thead>
 <tr>
@@ -219,12 +221,16 @@ in its own repository. A patch the builder wrote is ignored. So the tree C4 prov
 red→green on is the tree that review and publish use.</li>
 <li><strong>Each gate job gets its own clone.</strong> For every gate job the driver makes a bundle holding
 the candidate commit and the base the row needs. The base is the <strong>commit recorded for the
-bundle</strong> (ADR-0023, pinned base per bundle), never the named ref resolved again at dispatch.
-The variable <code>gates._run_one</code> exports today (<code>PDCA_BASE</code>, <code>PDCA_VERIFY_BASE</code> or
-<code>PDCA_BRIEF_BASE</code>) names that commit. The job clones from the bundle into its private job
+bundle</strong> (ADR-0023, pinned base per bundle; open question 6), never the named ref resolved
+again at dispatch. Today <code>gates._run_one</code> hands the per-fix verifier its base in one of
+<code>PDCA_BASE</code>, <code>PDCA_VERIFY_BASE</code> or <code>PDCA_BRIEF_BASE</code>, as a symbolic ref, and as a commit
+only in a round that defers a settled row
+(<code>template/src/pdca_harness/gates.py:1541-1555</code>, <code>:1622-1629</code>). In split mode the same
+variable names the recorded commit. The job clones from the bundle into its private job
 directory. A per-fix verifier following <code>engine/scripts/run-verify.sh</code> can
 reset to its base and prove red→green in a real repository. <code>export-ignore</code> paths are
-present, unlike in a <code>git archive</code>, and no row can change what a later row verifies.</li>
+present, unlike in a <code>git archive</code>, and no row can change what a later row verifies. The
+bug track's verify jobs take the archive instead (open question 10).</li>
 <li><strong>The reviewer gets a disposable, writable clone.</strong> Per review job, the driver makes a
 bundle of the pinned base, and the job clones it into its private job directory and applies
 the driver-derived <code>patch.diff</code> uncommitted. That is the state the reviewer's own red→green
@@ -245,14 +251,15 @@ themselves:</p>
 a time with <code>dir_fd</code>. Every directory is opened <code>O_NOFOLLOW | O_DIRECTORY</code>, and the file
 <code>O_NOFOLLOW | O_NONBLOCK</code>. It then <code>fstat</code>s the open file and requires a regular file owned
 by the expected role user, and reads at most a fixed size. A symlink anywhere in the path, a
-FIFO, a device or an oversized file fails the step. This is all stdlib (ADR-0008).</li>
+FIFO, a device or an oversized file fails the step. This is all stdlib (ADR-0024).</li>
 <li><strong>Parsing.</strong> Structured outputs (gate rows, verdicts) go through the existing deterministic
 parsers and are rejected when they do not parse. Nothing is <code>eval</code>'d or imported.</li>
 <li><strong>A result file is not proof that a step ran.</strong> The driver first checks the recorded
 service result (section 2). If the job did not complete (a timeout, a signal, a core dump,
 a failed start or a missing result record), the row fails. If it did complete, its exit
-status is classified by today's rules: 0 is a pass candidate, 77 from a per-fix verifier is
-UNVERIFIABLE and becomes <code>NEEDS-HUMAN</code> (ADR-0006), and any other status fails. A row counts
+status is classified by today's rules (<code>template/src/pdca_harness/gates.py:99-105</code>): 0 is
+a pass candidate, 77 from any gate row is UNVERIFIABLE and becomes <code>NEEDS-HUMAN</code>
+(ADR-0006), and any other status fails. A row counts
 as <code>pass</code> only when the status is 0 <strong>and</strong> the row file parses as a pass. UNVERIFIABLE is
 never a pass. A missing or unreadable file, or a file that disagrees with the status, fails
 the row closed (<a href="http://AGENTS.md">AGENTS.md</a>: a gate fails closed). The gate UID controls the file, and it can still forge a pass of code it was asked
@@ -260,7 +267,9 @@ to run: a hostile target can always make its own tests pass. That is the red→g
 evidence's job (ADR-0006), not this design's. What this design rules out is a pass recorded
 for a job that never ran, crashed, or was killed.</li>
 <li><strong>Provenance.</strong> The driver records which role, job unit and commit produced each file, so
-§6 evidence carries provenance (milestone 0.61, #854).</li>
+§6 evidence carries provenance. #854 closed in 0.61 with the driver refusing or ignoring
+what a builder writes into the bundle and voiding a gate run that touches evidence; a
+lasting record of who wrote a file is what #1287 still asks for.</li>
 </ul>
 <h3 id="5-network-per-role-and-per-job">5. Network per role and per job</h3>
 <ul>
@@ -276,7 +285,8 @@ socket, <code>gate-registry.sock</code>, whose units join a prepared network nam
 (<code>NetworkNamespacePath=</code>) whose only route leads through nftables rules allowing the
 declared package registry. If that namespace is missing, the unit does not start. Opening
 the registry for one job never opens it for another, and <code>doctor</code> lists every row that opts
-in.</li>
+in. A gate that starts containers, or relies on an incremental build, has no stated path
+yet (open question 7).</li>
 <li><strong>Leaves fail closed too.</strong> The leaf units' <code>ExecStartPre=+</code> helper checks that the loop's
 nftables table is loaded, and refuses to start the job when it is not. A host where the
 firewall was flushed after <code>doctor</code> last ran does not run leaves without it.</li>
@@ -285,8 +295,9 @@ firewall was flushed after <code>doctor</code> last ran does not run leaves with
 not through the host firewall.</p>
 <h3 id="6-what-stays">6. What stays</h3>
 <ul>
-<li><strong>Bubblewrap stays</strong> inside each role user as defence in depth. The confinement code that
-#1196 moves into <code>leaf_confine</code> keeps working unchanged, now under a narrower UID.</li>
+<li><strong>Bubblewrap stays</strong> inside each role user as defence in depth. The confinement code, in
+<code>leaf_confine</code> since #1196, keeps working unchanged, now under a narrower UID. Which copy
+of it a role user runs is open question 8.</li>
 <li><strong>Attended runs are unchanged.</strong> The maintainer running <code>pdca flow</code> from their own account
 uses one process and one UID, as today, and <code>doctor</code> keeps warning about it (0006 §5).</li>
 <li><strong>The stub slice and the offline suite are unchanged.</strong> The split is opt-in through
@@ -299,8 +310,10 @@ recorded status and output paths&quot;. There is an in-process implementation fo
 and a job-socket implementation for split loops:</p>
 <ul>
 <li>gate execution: <code>gates._run_one</code> and <code>gates._run_checks</code> (<code>template/src/pdca_harness/gates.py</code>);</li>
-<li>leaf launch: the builder launch block and <code>_sandbox_argv</code> in <code>leaves.py</code>, the <code>leaf_confine</code>
-module after #1196, and <code>_reviewer_target</code> for the pinned snapshot;</li>
+<li>leaf launch: the builder launch block in <code>leaves.py</code>, and <code>_reviewer_target</code> there
+(<code>template/src/pdca_harness/leaves.py:6143</code>) for the pinned snapshot; <code>_sandbox_argv</code>
+(<code>template/src/pdca_harness/leaf_confine.py:1330</code>) and the rest of the confinement in
+the <code>leaf_confine</code> module (#1196);</li>
 <li>worktree creation: <code>template/src/pdca_harness/worktree.py</code>, which in split mode moves from
 <code>git worktree</code> to bundle-seeded clones (section 3).</li>
 </ul>
@@ -343,7 +356,8 @@ privileged component that parses requests from the driver. Socket activation get
 user switch from root-owned unit files, with no privileged parser.</li>
 <li><strong>One disposable VM per job</strong> (proposal 0005, #969). It is the strongest boundary and the
 right one for bug-track jobs, but too heavy for every gate round and leaf call of a local
-loop. The two compose: within a job VM, the same split can still apply.</li>
+loop. The two compose: within a job VM, the same split can still apply (open question 10
+names one place where the two differ).</li>
 <li><strong>One user per lane or bundle.</strong> It isolates contributions from each other but not roles
 from each other. Gate code in a lane would still reach that lane's driver credentials. It
 can be layered on later if lanes need it.</li>
@@ -351,7 +365,8 @@ can be layered on later if lanes need it.</li>
 <h2 id="graduation-criteria">Graduation criteria</h2>
 <ol>
 <li>A loop on a pilot host runs a full cycle (Plan advisory, Do, gates, Check, publish) with
-<code>roles = &quot;split&quot;</code>, and the bundle's evidence matches an attended run of the same brief.</li>
+<code>roles = &quot;split&quot;</code>, and the bundle's evidence matches an attended run of the same brief
+(what &quot;matches&quot; means is open question 9).</li>
 <li>Every check in section 8 passes in <code>doctor</code>, and each one is shown to fail on a host
 where its condition is deliberately broken.</li>
 <li>A planted hostile gate (it tries the minter socket, writes the driver's state and installs
@@ -363,7 +378,8 @@ a hook) is contained, and the bundle records the failure rather than a pass.</li
 <ul>
 <li><strong>Removed:</strong> a gate, hook or leaf reaching the minter, the driver's state or another role's
 inputs. This narrows 0006's assumption that the whole loop user is compromised to &quot;one
-role is&quot;.</li>
+role is&quot;. It holds for the leaves the role table places; for the others see open
+question 5.</li>
 <li><strong>Added:</strong> the driver as a parser of four roles' outputs (section 4), the job sockets,
 spool and output directories as a new interface, root-owned unit files, a runner and the two
 privileged status helpers (section 2) that setup installs, and per-role and per-slice firewall rules that <code>doctor</code> must keep checking.</li>
@@ -388,6 +404,40 @@ which would add a UID boundary between jobs on top of the namespaces section 2 r
 Does handing output back to the driver stay simple enough to be worth it?</li>
 <li><strong>Placement.</strong> Keep this as its own proposal, or fold it into the loop-host baseline (#965)
 when that becomes a proposal?</li>
+<li><strong>[OPEN] Leaves with no user.</strong> The role table places the Do leaf, the reviewer, Check
+and the advisory leaves. It does not place the publisher leaf, the sizer, the splitter
+or the Plan advisory leaves, and graduation step 1 runs a cycle with Plan advisory and
+publish in it. The publisher leaf is not sandboxed today (architecture §8.10). If it ran
+as <code>&lt;loop&gt;-driver</code>, a model leaf would hold the one UID the minter serves, and the
+&quot;Removed&quot; line under Security impact would not hold for it. Which user runs each?</li>
+<li><strong>[OPEN] What must exist first.</strong> <code>setup-loop-user.sh</code> and the minter are proposal
+0006's (draft) and are not in the template. The host baseline the design leans on is
+#965, an issue and not yet a proposal. The base commit recorded per bundle is ADR-0023
+(Proposed, #946). Graduation names none of them: does this proposal wait for all three,
+or state what it needs from each and start with stand-ins?</li>
+<li><strong>[OPEN] Container-backed and incremental gates.</strong> Every gate job gets a fresh clone in
+a private namespace, and nothing of it survives the job. A gate that starts containers
+has no path here: the driver expects such gates
+(<code>template/src/pdca_harness/gates.py:1642</code>), #965 fails a loop user in the <code>docker</code>
+group, and the units as described say nothing of rootless containers. Build output is
+cold for every row and every review job as well, which question 1 does not cover; it
+is about download caches.</li>
+<li><strong>[OPEN] Which copy of the driver a role runs.</strong> Leaf launch and confinement are Python
+in the instance's rendered <code>src/</code> (ADR-0007), owned by the driver's user and at
+whatever version the instance was last updated to. Section 2's runner is fixed and
+root-owned. Does a role user run the instance's copy read-only, or a copy root
+installed, and who keeps that one in step after <code>copier update</code>?</li>
+<li><strong>[OPEN] &quot;Matches an attended run&quot;.</strong> Graduation step 1 compares a split run's evidence
+with an attended run of the same brief. Two runs of a model leaf do not produce the
+same patch or review, so &quot;matches&quot; needs a definition: the same files and record
+fields present, the same gate verdicts with a stubbed leaf, or something else.</li>
+<li><strong>[OPEN] A repository for gates, an archive for the bug track.</strong> Section 3 gives each
+gate job a clone because a per-fix verifier resets to its base in a real repository
+and <code>export-ignore</code> paths are missing from a <code>git archive</code>. The bug track's verify
+jobs run from a <code>git archive</code> export with no <code>.git</code> (ADR-0021 §1, proposal 0005
+section 1). A target whose tests need either would fail there for a reason that is
+not the bug, and a test that fails on every run counts as red. If the split applies
+inside a job VM, as Alternatives says, which of the two does a verify job get?</li>
 </ol>
 
     </article>

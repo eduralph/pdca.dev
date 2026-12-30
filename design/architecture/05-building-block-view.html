@@ -48,14 +48,15 @@
     <article class="prose">
 <h1 id="5-building-block-view">5. Building block view</h1>
 <blockquote>
-<p>Living document. The modules of <code>template/src/pdca_harness/</code> (43,718 lines at <code>ff0cedb</code>;
-28,046 at <code>d6057eb</code>, when this chapter was first written) and what each is responsible for.
-Open questions are marked <strong>[OPEN]</strong> inline.</p>
+<p>Living document. The modules of <code>template/src/pdca_harness/</code> (49,128 lines in 51 files at
+<code>02a45db</code>, 2026-12-25; 28,046 at <code>d6057eb</code>, when this chapter was first written) and what
+each is responsible for. Open questions are marked <strong>[OPEN]</strong> inline.</p>
 </blockquote>
 <h2 id="51-components">5.1 Components</h2>
 <p>Grouped by the layer of the <a href="/design/proposals/accepted/0002-target-architecture.html">target architecture</a>
 each will move to. Today the three concerns — what the harness <em>knows</em>, <em>decides</em> and <em>does</em> —
-are interleaved, mainly in <code>flow.py</code>, <code>leaves.py</code>, <code>integrate.py</code> and <code>assemble.py</code>.</p>
+are interleaved, mainly in <code>flow.py</code>, <code>leaves.py</code>, <code>integrate.py</code> and <code>assemble.py</code>. Every
+module is listed once, with its line count at <code>02a45db</code>.</p>
 <table>
 <thead>
 <tr>
@@ -67,18 +68,18 @@ are interleaved, mainly in <code>flow.py</code>, <code>leaves.py</code>, <code>i
 <tbody>
 <tr>
 <td>Records</td>
-<td><code>state.py</code> (522), <code>brief.py</code> (382), <code>signoff.py</code> (423), <code>assemble.py</code> (1,081), <code>rubric.py</code> (282), <code>record.py</code> (229)</td>
+<td><code>state.py</code> (562), <code>brief.py</code> (382), <code>signoff.py</code> (631), <code>assemble.py</code> (1,297), <code>rubric.py</code> (282), <code>record.py</code> (229)</td>
 <td>Read state from files; say which beat owns which bundle file (<code>state.EVIDENCE_OWNERS</code>); parse briefs and §6/§9; assemble <code>SUMMARY.md</code>; commit finished bundles.</td>
 </tr>
 <tr>
 <td>Machine</td>
-<td><code>driver.py</code> (494), <code>flow.py</code> (5,382)</td>
+<td><code>driver.py</code> (535), <code>flow.py</code> (5,601)</td>
 <td>Advance a bundle one beat (<code>driver</code>); run whole batches (<code>flow</code>). Two drivers exist for one state machine (<code>flow.flow</code> and <code>flow_ids</code>).</td>
 </tr>
 <tr>
 <td>Effects</td>
-<td><code>leaves.py</code> (11,470), <code>gates.py</code> (1,045), <code>progress.py</code> (1,125), <code>worktree.py</code> (1,563), <code>publish.py</code> (1,708), <code>sources.py</code> (324), <code>families.py</code> (713), <code>drive_claim.py</code> (303), <code>sweep.py</code> (404)</td>
-<td>Invoke model CLIs with heartbeat and memory caps; confine each leaf and stage, copy in and put back what a builder touches; run gates; manage worktrees and lane git; open draft PRs; fetch tracker sources; per-bundle claims.</td>
+<td><code>leaves.py</code> (8,254), <code>do_safety.py</code> (1,961), <code>leaf_confine.py</code> (1,678), <code>publisher_confine.py</code> (554), <code>checkout_baseline.py</code> (824), <code>gates.py</code> (2,110), <code>progress.py</code> (1,355), <code>worktree.py</code> (1,595), <code>publish.py</code> (1,823), <code>targets.py</code> (55), <code>sources.py</code> (324), <code>families.py</code> (892), <code>drive_claim.py</code> (305), <code>sweep.py</code> (431)</td>
+<td>Invoke model CLIs with heartbeat and memory caps (<code>leaves</code>); stage, copy in and put back what a builder touches (<code>do_safety</code>); confine the Check leaves (<code>leaf_confine</code>) and the publisher (<code>publisher_confine</code>); read a target checkout's git configuration and hooks around a publisher session (<code>checkout_baseline</code>); run gates and refuse a run that wrote to its bundle; manage worktrees and lane git; resolve a brief's target and open draft PRs; fetch tracker sources; per-bundle claims.</td>
 </tr>
 <tr>
 <td>Roles</td>
@@ -87,33 +88,44 @@ are interleaved, mainly in <code>flow.py</code>, <code>leaves.py</code>, <code>i
 </tr>
 <tr>
 <td>Policies</td>
-<td><code>sizing.py</code> (565), <code>size_signal.py</code> (522), <code>autoiterate.py</code> (472), <code>plan_policy.py</code> (297), <code>dependency_halt.py</code> (270), <code>split.py</code> (1,340)</td>
+<td><code>sizing.py</code> (565), <code>size_signal.py</code> (522), <code>autoiterate.py</code> (488), <code>plan_policy.py</code> (297), <code>dependency_halt.py</code> (270), <code>split.py</code> (1,340)</td>
 <td>Size estimate and signal, auto-iterate eligibility, Plan-exit checks, external-dependency adjudication, splitting.</td>
 </tr>
 <tr>
 <td>Orchestration</td>
-<td><code>waves.py</code> (630), <code>integrate.py</code> (3,408), <code>merge.py</code> (1,073), <code>merged.py</code> (311), <code>revert.py</code> (176), <code>lane.py</code>, <code>queue.py</code>, <code>preflight.py</code></td>
-<td>Wave levelling; the stack-mode integration line, per-bundle bases, the pre-wave carry and the continued-line refresh; merge mode; merged-prerequisite and revert detection; lanes.</td>
+<td><code>waves.py</code> (657), <code>integrate.py</code> (3,371), <code>integ_tree.py</code> (57), <code>merge.py</code> (1,076), <code>merged.py</code> (317), <code>revert.py</code> (176), <code>hold.py</code> (720), <code>lane.py</code> (28), <code>queue.py</code> (50), <code>preflight.py</code> (55)</td>
+<td>Wave levelling; the stack-mode integration line, per-bundle bases, the pre-wave carry and the continued-line refresh; the integration worktree's name and lock; merge mode; merged-prerequisite and revert detection; which bundles a run holds; lanes.</td>
 </tr>
 <tr>
 <td>Act and housekeeping</td>
-<td><code>act.py</code> (873), <code>triage.py</code> (613), <code>cleanup.py</code> (676), <code>handoff.py</code> (695), <code>revalidate.py</code>, <code>drift.py</code></td>
+<td><code>act.py</code> (873), <code>triage.py</code> (613), <code>cleanup.py</code> (676), <code>handoff.py</code> (695), <code>revalidate.py</code> (146), <code>drift.py</code> (116)</td>
 <td>Act index and log; PR-review triage into the ledger; tracker cleanup; interactive-session hand-off and exit contracts.</td>
 </tr>
 <tr>
 <td>Entry and config</td>
-<td><code>cli.py</code> (1,606), <code>config.py</code> (1,006), <code>doctor.py</code> (1,068), <code>guard.py</code>, <code>registry.py</code>, <code>manual_test.py</code></td>
+<td><code>cli.py</code> (1,676), <code>config.py</code> (1,059), <code>doctor.py</code> (1,312), <code>guard.py</code> (91), <code>registry.py</code> (89), <code>manual_test.py</code> (104), <code>__init__.py</code> (9)</td>
 <td>The <code>pdca</code> command; <code>pdca.toml</code>; environment and sandbox-posture checks; the STOP-discipline guard; <code>pdca try</code>.</td>
 </tr>
 </tbody>
 </table>
-<p>Three modules took most of the growth since <code>d6057eb</code>. <code>leaves.py</code> (4,706 → 11,470) gained the
-builder's staging, the per-family builder sandboxes and the seeded Check-leaf policies;
-<code>integrate.py</code> (990 → 3,408) the per-bundle bases, the fold's revert and rewrite checks and
-the continued-line refresh; <code>flow.py</code> (2,834 → 5,382) the holds that replace a stopped run.
-#1059 (0.70) splits <code>leaves.py</code>.</p>
-<p><strong>[OPEN]</strong> The module graph is cyclic (eighteen <code># avoid an import cycle</code> sites). Steps 2–4 of
-the migration remove the cycles by giving each layer one direction of call.</p>
+<p><code>leaves.py</code> grew from 4,706 lines at <code>d6057eb</code> to 11,470 at <code>ff0cedb</code> (2026-12-11), with the
+builder's staging, the per-family builder sandboxes and the seeded Check-leaf policies. #1059
+then moved the safety and confinement code out of it, into <code>do_safety.py</code>,
+<code>leaf_confine.py</code> and <code>publisher_confine.py</code>. <code>leaves</code> imports each, and none imports
+<code>leaves</code> when it loads; two still reach it at run time through <code>publish</code> (#1211). That is
+a split along today's shapes, not a migration step; <code>leaves.py</code> still holds the runner, the
+prompts and the stubs. <code>integrate.py</code> (990 → 3,371) took the
+per-bundle bases, the fold's revert and rewrite checks and the continued-line refresh;
+<code>flow.py</code> (2,834 → 5,601) the holds that replace a stopped run; <code>gates.py</code> doubled since
+<code>ff0cedb</code> (1,045 → 2,110) with the gate rows that run once, on the round that reaches
+sign-off, and the rule that a gate run records only what the driver captured (#909). #1219, #1220 and #1221 ask for the same kind of split of
+<code>flow.py</code>, <code>integrate.py</code> and <code>do_safety.py</code>.</p>
+<p><strong>[OPEN]</strong> The module graph is cyclic: twelve lazy imports carry a comment that they avoid an
+import cycle, most of them of <code>publish</code>, which imports <code>leaves</code> when it loads. Calls also run
+against the layers: <code>state.state</code> asks <code>hold</code> before it reads a file. Steps 2–4 of the
+migration remove the cycles by giving each layer one direction of call; #1224 asks for a
+check that the upward imports can only shrink, and #1223 for one that fails when a module
+has no row in the table above.</p>
 <h2 id="52-build-time-components">5.2 Build-time components</h2>
 <table>
 <thead>
@@ -132,7 +144,7 @@ the migration remove the cycles by giving each layer one direction of call.</p>
 <td>The model specification, vendored into every instance.</td>
 </tr>
 <tr>
-<td><code>template/tests/</code> (about 3,900 tests in 154 files)</td>
+<td><code>template/tests/</code> (about 4,400 tests in 171 files)</td>
 <td>Offline driver suite; runs every leaf as a stub.</td>
 </tr>
 <tr>

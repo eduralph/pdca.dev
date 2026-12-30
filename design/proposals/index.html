@@ -49,8 +49,9 @@
 <h1 id="enhancement-proposals">Enhancement proposals</h1>
 <p>KEP/RFC-style proposals for larger changes and milestone plans. Start one by copying
 <a href="/design/templates/proposal.html"><code>../templates/proposal.md</code></a> into <code>draft/</code>. Accepted proposals move
-to <code>accepted/</code> and are never edited; a later supersession is recorded <strong>here</strong>, not on the
-frozen file.</p>
+to <code>accepted/</code> and are not edited. A later supersession is recorded here and by the
+supersession stamp on the old file, which changes nothing else in it (ADR-0019). What was
+decided at acceptance, and what changed since, is recorded below.</p>
 <p>An Act delta that changes the architecture (not just a gate, a brief field or a prompt line)
 is filed here as a proposal; its acceptance produces an ADR.</p>
 <h2 id="index">Index</h2>
@@ -126,6 +127,9 @@ is filed here as a proposal; its acceptance produces an ADR.</p>
 </tr>
 </tbody>
 </table>
+<p>The Tracking column names the issue a proposal was written under. For 0005, 0006, 0009 and
+0010 that issue is closed (#969, #960, #1118): it asked for the draft, and the draft exists.
+These four are still drafts, and no open issue tracks their acceptance.</p>
 <h2 id="decisions-taken-at-acceptance">Decisions taken at acceptance</h2>
 <p>Recorded here because accepted proposals are not edited:</p>
 <ul>
@@ -144,6 +148,9 @@ security and evidence provenance, and steps 1 and 2 (#712, #711) moved to 0.70. 
 parser bugs no longer wait for step 1: #606 is on 0.61.5, #608 and #634 on 0.61.6, #644
 on 0.63. The steps, their dependencies and their exit gates are unchanged; the current
 order is in <a href="/design/architecture/09-build-order-and-roadmap.html">architecture §9</a>.</li>
+<li><strong>Steps 1, 2 and 4 moved again</strong> (2026-12-17). Steps 1 and 2 (#712, #711) are back on
+0.61, and step 4 (#713) moved from 0.70 to 0.67, where it lands before step 5. Every step
+is again at or after the steps it needs.</li>
 </ul>
 <h2 id="candidates">Candidates</h2>
 <p>Documents written elsewhere that belong here once someone moves them: wyrd-pdca's

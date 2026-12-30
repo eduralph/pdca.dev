@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>10–13. Quality, risks, glossary, and testing strategy — PDCA Harness</title>
-<meta name="description" content="about 3,900 offline tests cover it">
+<meta name="description" content="Q7 and Q10 name a strategy, not a goal: failing closed )">
 <meta property="og:title" content="10–13. Quality, risks, glossary, and testing strategy — PDCA Harness">
-<meta property="og:description" content="about 3,900 offline tests cover it">
+<meta property="og:description" content="Q7 and Q10 name a strategy, not a goal: failing closed )">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://pdca.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -51,7 +51,7 @@
 <p>Living document. Combines arc42 sections 10 (quality scenarios), 11 (risks and technical
 debt) and 12 (glossary), plus the testing strategy (section 13). Figures marked &quot;review&quot; are
 from <a href="/design/proposals/accepted/0001-approach-review-2026-10.html">proposal 0001</a> (2026-10-15);
-the others are from <code>main</code> @ <code>ff0cedb</code> (2026-12-11). Open questions are marked <strong>[OPEN]</strong>
+the others are from <code>main</code> @ <code>02a45db</code> (2026-12-25). Open questions are marked <strong>[OPEN]</strong>
 inline.</p>
 </blockquote>
 <h2 id="10-quality-scenarios">10. Quality scenarios</h2>
@@ -139,6 +139,9 @@ inline.</p>
 </tr>
 </tbody>
 </table>
+<p>Q7 and Q10 name a strategy, not a goal: failing closed (<a href="/design/architecture/04-solution-strategy.html#42-key-strategies">§4.2</a>)
+serves goal 1, so that nothing unfinished or unjudged reads as done. <strong>[OPEN]</strong> Goal 5,
+adaptability, has no scenario yet.</p>
 <h2 id="11-risks-and-technical-debt">11. Risks and technical debt</h2>
 <table>
 <thead>
@@ -159,20 +162,20 @@ inline.</p>
 <tr>
 <td>R2</td>
 <td>Check produces ritual</td>
-<td><code>Confidence: medium</code> hardcoded (<code>assemble.py:622</code>); ~30% of 1,263 §6 rows can never be cleared by a leaf (review)</td>
+<td><code>Confidence: medium</code> hardcoded (<code>assemble.py:708</code>); ~30% of 1,263 §6 rows can never be cleared by a leaf (review)</td>
 <td>#717, step 1 (#712)</td>
 </tr>
 <tr>
 <td>R3</td>
 <td>No cost or time bound on leaves</td>
-<td><code>_invoke</code> passes no timeout (<code>leaves.py:899</code>); a memory bound exists (#420) but no token record anywhere</td>
+<td><code>_invoke</code> passes no timeout (<code>leaves.py:1023</code>); a memory bound exists (#420) but no token record anywhere</td>
 <td>step 2 (#711)</td>
 </tr>
 <tr>
 <td>R4</td>
 <td>Scope and weight</td>
-<td>43,718 driver lines, up from 28,046 at the review; <code>leaves.py</code> 11,470; <code>integrate.py</code> 3,408; cyclic imports; two drivers</td>
-<td>steps 2–4, #1059</td>
+<td>49,128 driver lines, up from 28,046 at the review; <code>leaves.py</code> 8,254, with another 4,193 in the three modules #1059 split out of it; <code>flow.py</code> 5,601; <code>integrate.py</code> 3,371; cyclic imports; two drivers</td>
+<td>steps 2–4; #1219, #1220, #1221</td>
 </tr>
 <tr>
 <td>R5</td>
@@ -189,7 +192,7 @@ inline.</p>
 <tr>
 <td>R7</td>
 <td>Contain-and-degrade hides failures</td>
-<td><code>flow._isolate</code> (<code>flow.py:54</code>) still swallows an exception into a log line; holds are named and exit 3 since 0.60, but outcomes are not typed</td>
+<td><code>flow._isolate</code> (<code>flow.py:55</code>) still swallows an exception into a log line; holds are named and exit 3 since 0.60, but outcomes are not typed</td>
 <td>step 5 (#714)</td>
 </tr>
 <tr>
@@ -352,7 +355,7 @@ inline.</p>
 <h2 id="13-testing-strategy">13. Testing strategy</h2>
 <ul>
 <li><strong>Offline first.</strong> Every leaf has a stub, so the whole state machine runs without a model;
-about 3,900 offline tests cover it.</li>
+about 4,400 offline tests cover it.</li>
 <li><strong>Red before green.</strong> A fix ships with a test that fails without it (ADR-0006); the same rule
 applies to harness changes made through pdca-pdca.</li>
 <li><strong>Real git, stubbed <code>gh</code>.</strong> Integration-line, per-bundle base, carry and merge behaviour is

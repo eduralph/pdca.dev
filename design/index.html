@@ -82,7 +82,7 @@ debates are not re-derived in issues.</p>
 <td>3. Decision records (ADRs)</td>
 <td><a href="/design/adr/"><code>adr/</code></a></td>
 <td>Immutable history</td>
-<td>Append-only; superseded, never edited</td>
+<td>Append-only; an accepted record is superseded, not edited</td>
 </tr>
 <tr>
 <td>4. Enhancement proposals</td>
@@ -97,15 +97,18 @@ debates are not re-derived in issues.</p>
 (MUST / SHOULD / MAY). Write one before a second consumer depends on the format. The
 quality-cycle model in <a href="/spec/"><code>template/PCDA/quality-cycle/</code></a>
 is the harness's first specification; it is referenced from <code>specs/</code>, not copied, so it keeps a
-single source.</p>
+single source. It is the one exception to the versioning rule: it changes with the harness
+and lists its changes per release (ADR-0018).</p>
 <h3 id="2-architecture-overview-architecture">2. Architecture overview (<code>architecture/</code>)</h3>
 <p>A trimmed <a href="https://arc42.org/">arc42</a> structure (a standard set of chapters for describing a
 software architecture). It describes the system as it currently is and must not lag the code.
 Where the <a href="/design/proposals/accepted/0002-target-architecture.html">target architecture</a> differs from
 today, a chapter says so and names the migration step that closes the gap.</p>
 <h3 id="3-architecture-decision-records-adr">3. Architecture Decision Records (<code>adr/</code>)</h3>
-<p>Short, numbered records of <em>why</em> a decision was made. An ADR is never edited after
-acceptance; a later ADR supersedes it. Format: the lightweight
+<p>Short, numbered records of <em>why</em> a decision was made. An accepted ADR is not edited; a later
+ADR supersedes it, and the old file gets only the supersession stamp (ADR-0019). An ADR can
+be Proposed while its rule is already enforced; it then says so under <em>Where this stands</em>.
+Format: the lightweight
 <a href="https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions">Nygard-style</a>
 template. See <a href="/design/adr/0001-record-architecture-decisions.html">ADR-0001</a>.</p>
 <h3 id="4-enhancement-proposals-proposals">4. Enhancement proposals (<code>proposals/</code>)</h3>
@@ -144,7 +147,7 @@ the same rule briefs and reviews follow.</li>
 <li><a href="/design/adr/"><code>adr/</code></a> — the founding decisions.</li>
 <li><a href="/design/architecture/09-build-order-and-roadmap.html"><code>architecture/09-build-order-and-roadmap.md</code></a> — the milestones, the migration steps and where to start.</li>
 </ol>
-<p>The architecture chapters describe <code>main</code> as of 2026-12-11, the code of <code>v0.60.0-rc1</code>.</p>
+<p>The architecture chapters describe <code>main</code> as of 2026-12-25 (<code>02a45db</code>), after <code>v0.60.0</code>.</p>
 
     </article>
   </main>

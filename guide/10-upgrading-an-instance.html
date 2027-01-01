@@ -268,6 +268,20 @@ codex, or reword the reason so that it covers both.</li>
 </ul>
 <p>A review filed before the upgrade gets no such row, whichever leaf wrote it: nothing recorded
 then how it ran (<a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">05</a>).</p>
+<p><strong>A relative <code>[gates] runner</code> is always the instance's file (issue #1293).</strong> It is now looked
+up from the instance root in every gate path, and the first word of any runner has to name an
+executable. Three kinds of runner that worked are a configuration error now, and their rows fail
+(<a href="/guide/05-check.html#the-gates-run-automatically">05</a>):</p>
+<ul>
+<li><strong>A script of the target repo</strong> that only <code>host_ci</code> rows used, such as <code>runner = &quot;./gradlew&quot;</code>.
+Give the row its own command: <code>cmd = &quot;./gradlew check&quot;</code>.</li>
+<li><strong>A path the shell has to expand</strong>, with a variable or a wildcard in it: <code>/opt/$ARCH/x.sh</code>.
+Write the path out, or give the row its own <code>cmd</code>.</li>
+<li><strong>A runner that starts with the shell's <code>.</code> command</strong>, such as
+<code>. ./engine/env.sh &amp;&amp; cargo xtask</code>. The row says <code>delegated runner '.' not found on PATH</code>;
+there is nothing to install. Put the line into an executable script of the instance and name
+that as the runner, or give the row its own <code>cmd</code>.</li>
+</ul>
 <p><strong>Merge mode refuses fork PRs (issue #806).</strong> An operator who used
 <code>wave_mode = &quot;merge&quot;</code> to merge fork PRs into an upstream they hold merge rights on
 is now refused, and merges those PRs by hand.</p>

@@ -395,6 +395,10 @@ sign-off; <code>gating = false</code> is advisory (it still shows in the SUMMARY
 adjudicates). <code>scope</code> is <code>bundle</code> (this fix) or <code>repo</code> (whole tree).</p>
 <p>Wyrd's gates are <strong>delegated</strong> rather than declared: <code>[gates].runner</code> names the
 host's own runner, and a row with a bare <code>subcmd</code> is run as <code>&lt;runner&gt; &lt;subcmd&gt;</code>.
+A relative runner (<code>./engine/xtask.sh</code>) is looked up from the instance root, for
+every gate and <code>host_ci</code> row, whatever directory the row runs in, so the script
+must test <code>$PDCA_WORKTREE</code>; only its first word is looked up, and <code>~</code> and variables
+are not expanded there (<a href="/guide/05-check.html#the-gates-run-automatically">step 05</a>).
 A row with its own <code>cmd</code> runs as written instead — that is how the per-fix rows
 reach the engine scripts:</p>
 <pre><code class="language-toml">[gates]
@@ -448,9 +452,10 @@ docs linter, a feature build — jobs like that let a bundle pass Check green an
 open a PR that immediately fails a required status. Declare them in
 <code>[gates].host_ci</code> (issue #311) and the harness runs each one against the patched
 tree at Check <em>and</em> re-runs it at publish, immediately before anything is pushed
-— a failure there refuses the push. Empty or absent changes nothing. Wyrd has one
-such row — the <code>tikv</code> feature, which <code>cargo xtask ci</code> leaves out but the host's
-CI compiles on every PR:</p>
+— a failure there refuses the push. A script of the target repo goes in as the
+row's own <code>cmd</code>, since <code>[gates].runner</code> is looked up in the instance. Empty or
+absent changes nothing. Wyrd has one such row — the <code>tikv</code> feature, which
+<code>cargo xtask ci</code> leaves out but the host's CI compiles on every PR:</p>
 <pre><code class="language-toml">host_ci = [
   { id = &quot;host-tikv&quot;, label = &quot;tikv feature compiles (crate + server selection arms)&quot;,
     cmd = &quot;WYRD_TIKV_TOOLCHAIN=1 sh -c 'cargo clippy -p wyrd-metadata-tikv --features tikv --tests &amp;&amp; cargo clippy -p wyrd-server --features tikv,etcd --tests'&quot; },

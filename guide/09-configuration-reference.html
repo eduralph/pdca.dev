@@ -661,7 +661,7 @@ A Check leaf the harness confines ignores its table, with a note on stderr
 <tr>
 <td><code>runner</code></td>
 <td><code>&quot;&quot;</code> or the <code>gates_runner</code> answer</td>
-<td>A host gate runner (<code>cargo xtask</code>, <code>./engine/xtask.sh</code>); a row's bare <code>subcmd</code> runs as <code>&lt;runner&gt; &lt;subcmd&gt;</code>.</td>
+<td>A host gate runner (<code>cargo xtask</code>, <code>./engine/xtask.sh</code>); a row's bare <code>subcmd</code> runs as <code>&lt;runner&gt; &lt;subcmd&gt;</code>. A relative path is looked up from the instance root in every gate path, <code>host_ci</code> rows included, so the script must test <code>$PDCA_WORKTREE</code>; an absolute one is used as it is, and a name with no <code>/</code> is looked up on <code>PATH</code>. Only the first word is looked up, and <code>~</code> and variables are not expanded in it. One that is missing, not a file or not executable is a configuration error (<a href="/guide/05-check.html#the-gates-run-automatically">05</a>).</td>
 </tr>
 <tr>
 <td><code>checks</code></td>

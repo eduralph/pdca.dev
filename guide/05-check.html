@@ -149,9 +149,43 @@ checks = [
 <p>PDCA runs <code>./engine/xtask.sh ci</code> — <code>cargo xtask ci</code> in the cycle's worktree —
 and maps the result onto the 5/5/1; the host runner stays the single source of
 truth, and PDCA only orchestrates it. A row with its own <code>cmd</code> (every other Wyrd
-row) runs as written. A missing runner surfaces as a clear failing row
-(<code>runner '…' not found on PATH</code>), never a crash. Set it at render time with the
-<code>gates_runner</code> copier question, or later in <code>pdca.toml</code>.</p>
+row) runs as written. Set the runner at render time with the <code>gates_runner</code>
+copier question, or later in <code>pdca.toml</code>.</p>
+<p>A runner given as a relative path (<code>./engine/xtask.sh</code>, <code>engine/xtask.sh</code>,
+<code>../tools/x.sh</code>) is <strong>relative to the instance root</strong>, the directory of
+<code>pdca.toml</code>, in every place a gate runs: Check, <code>gates --working-tree</code>, the
+re-gate between waves, publish, and <code>host_ci</code> rows (issue #1293). An absolute
+path is used as it is, and a name with no <code>/</code> is looked up on <code>PATH</code>. A few
+things follow for a relative one:</p>
+<ul>
+<li><strong>The script must test <code>$PDCA_WORKTREE</code></strong>, not its own directory. The re-gate
+and <code>host_ci</code> rows also start it in that tree; Check's other rows start it in
+the instance root. <code>gates --working-tree</code> sets no <code>$PDCA_WORKTREE</code>: there the
+tree is the working directory.</li>
+<li><strong>The instance root's copy is the one that runs</strong>, also where the tree under
+test has a file at the same path, as it does when the instance lives inside
+its target repo. Before #1293 the re-gate ran the tree's own copy.</li>
+<li><strong>A script of the target repo is a <code>cmd</code>, not a runner.</strong> <code>runner = &quot;./gradlew&quot;</code> for <code>host_ci</code> rows used to find the target's file and is a
+configuration error now. Write the row as <code>{ cmd = &quot;./gradlew check&quot; }</code>: a
+<code>host_ci</code> row's <code>cmd</code> still runs from the patched tree.</li>
+<li><strong>Only the first word is looked up.</strong> The rest is passed on as written, so
+<code>sh ./engine/xtask.sh</code> does not work in the re-gate or a <code>host_ci</code> row: make
+the script executable and the first word.</li>
+</ul>
+<p>The first word of any runner has to name the program itself. <code>~</code>, variables and
+wildcards are not expanded in it, also not in an absolute path: <code>/opt/$ARCH/x.sh</code>
+is looked up as written. Nor can it be a command of the shell, as in
+<code>. ./engine/env.sh &amp;&amp; cargo xtask</code>, a variable assignment
+(<code>CI=1 ./engine/xtask.sh</code>) or a comment. Put such a command into a script and
+name that as the runner, or give the row its own <code>cmd</code>.</p>
+<p>A runner that is unset, not on <code>PATH</code>, missing, not a file or not executable is
+a <strong>configuration error</strong>: nothing is run, and the row fails with the runner as
+you wrote it and the path it was looked up at. When that is all that failed, the
+line that stops a wave or holds a carried prerequisite, and publish's refusal,
+say <code>configuration error of [gates] runner</code> instead of blaming the fixes: fix
+the runner and run the same command again. A script that does start and exits
+non-zero is an ordinary red, also with a broken <code>#!</code> line, for which the shell
+reports 127.</p>
 <h3 id="adding-a-second-opinion">Adding a second opinion</h3>
 <p>The <code>reviewer</code> leaf is configured for you already (<a href="/guide/01-render-and-integrate.html">step 01</a>).
 For <strong>other lenses</strong> — correctness bugs the patch introduces,
@@ -590,7 +624,8 @@ the gate ladder doesn't know about (a <code>typos</code> pass, a docs linter, a 
 build) used to surface only after the draft PR opened red. Declare them in
 <code>[gates].host_ci</code> and they run against the patched tree at Check like any
 other row — and again right before publish pushes, where a failure refuses
-the push.</li>
+the push. A row may delegate with <code>subcmd</code>, but the runner is the
+<a href="#the-gates-run-automatically">instance's</a>, not the target's.</li>
 <li><strong>A red is confirmed once</strong> (issue #371). A gating row is one sample, and a
 single transient red used to park a bundle as if the patch were broken. At
 Check, a gating row that fails with a real exit code is re-run once with the

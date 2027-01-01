@@ -123,7 +123,7 @@ inline.</p>
 <td>Q10</td>
 <td>Fail closed</td>
 <td>A required gate times out or declares it cannot run its check</td>
-<td><code>overall</code> is <code>unverifiable</code>, never <code>pass</code>, unless another gating row failed (#1060). A gate whose command cannot start is a <code>fail</code>.</td>
+<td><code>overall</code> is <code>unverifiable</code>, never <code>pass</code>, unless another gating row failed (#1060). A gate whose command cannot start is a <code>fail</code>. When the cause is <code>[gates] runner</code> (unset, not on <code>PATH</code>, or a file that is missing or not executable, looked up from the instance root in every gate path), the row says so, and the wave stop, the carry and publish call it a configuration error, not a finding about the code under test, when nothing failed for another reason (#1293).</td>
 </tr>
 <tr>
 <td>Q11</td>

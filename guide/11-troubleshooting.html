@@ -308,7 +308,8 @@ the gate again. An earlier directory for the same commit holds an earlier
 re-gate of it. If the line says <code>no output kept</code>, there is no log to open, and
 the line is the only evidence: copy it. It gives the reason, usually an unwritable
 <code>process/</code>, or that no gate ran a command. <code>no log of gate &lt;id&gt;</code> and <code>gate &lt;id&gt; failed without running a command</code> mean that this gate alone has no file; the
-second is a <code>subcmd</code> with no usable <code>[gates].runner</code>. <code>a combination is red</code> means that two or more fixes are on the line; otherwise look at the one fix
+second is a <code>subcmd</code> with no usable <code>[gates].runner</code>. <code>a configuration error of [gates] runner</code> means that this is all that failed: the fixes were not judged, so
+fix the runner and re-issue the same command. <code>a combination is red</code> means that two or more fixes are on the line; otherwise look at the one fix
 and at the base first (<a href="/guide/07-crosscutting.html#waves-in-execution">07</a>).</p>
 <p><strong><code>merge: &lt;bundle&gt; … was NOT merged — … STOP</code></strong> (merge mode). The driver read a
 red, pending or empty check rollup, the branch update failed, or the PR's base
@@ -324,9 +325,22 @@ needs is missing, or the test target ran zero tests. Read
 cannot compile the test on the red leg reports it this way on purpose: a test
 that calls a symbol the fix adds does not prove a red
 (<a href="/guide/03-plan.html#what-a-real-brief-looks-like">03</a>).</p>
-<p><strong><code>runner '…' not found on PATH</code>.</strong> <code>[gates].runner</code> names a command the shell
-cannot find from the project root. Fix the path or the <code>PATH</code> the driver runs
-under; <code>make install</code> puts the console script on it.</p>
+<p><strong><code>runner '…' not found on PATH</code>.</strong> <code>[gates].runner</code> names a command that is not on
+the <code>PATH</code> the driver runs under. Install it or fix that <code>PATH</code>; <code>make install</code>
+puts the console script on it. For a script of the instance, write its path with a
+<code>/</code>: <code>./engine/x.sh</code>. If the name is <code>.</code>, the runner starts with the shell's command
+for reading a file (<code>. ./engine/env.sh &amp;&amp; cargo xtask</code>), which cannot be a runner:
+put that line into a script and name the script.</p>
+<p><strong><code>[gates] runner '…' starts with a comment</code></strong> (or <code>a variable assignment</code>).
+Nothing was run. The first word has to name the program. For <code>CI=1 ./engine/x.sh</code>, put that line into a script and name the script.</p>
+<p><strong><code>[gates] runner '…' is not found: &lt;path&gt;</code></strong> (or <code>not a file</code>, <code>not executable</code>).
+Nothing was run. A relative runner is looked up from the instance root, whatever
+directory the row runs in. <code>~</code>, variables and wildcards are not expanded in the
+first word.
+Put the script at the path the line names, <code>chmod +x</code> it, or fix <code>runner</code> in
+<code>pdca.toml</code>. If the script belongs to the target repo, as <code>./gradlew</code> does, give
+the <code>host_ci</code> row <code>cmd = &quot;./gradlew check&quot;</code> instead of a <code>subcmd</code>
+(<a href="/guide/05-check.html#the-gates-run-automatically">05</a>).</p>
 <p><strong>A row reads <code>deferred</code>.</strong> Normal for the contribution check at Check: the
 commit message and PR body do not exist yet. Publish runs it for real
 (<a href="/guide/05-check.html#the-gates-run-automatically">05</a>).</p>
@@ -465,7 +479,7 @@ publish again (<a href="/guide/03-plan.html#stop-discipline">03</a>, 6).</p>
 <code>[gates].host_ci</code> command failed against the exact base to be pushed, or the PR
 body lacks a <code>**User impact:**</code> opener, or the commit message or PR body lacks
 the tracker id. Fix the drafted texts and publish again; <code>--no-issue</code> drops only
-the tracker-id rule for a ticketless change.</p>
+the tracker-id rule for a ticketless change. If the line says <code>configuration error of [gates] runner</code>, neither the tree nor the texts were judged: fix the runner.</p>
 <p><strong><code>publish: no open PR with head &lt;owner&gt;:&lt;branch&gt; on &lt;repo&gt; — refusing</code>.</strong>
 Publish expected to update an existing PR (an <code>Onto branch</code> or a re-publish) and
 found none; check the branch name and the fork owner.</p>

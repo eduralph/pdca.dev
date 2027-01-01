@@ -297,6 +297,19 @@ be advanced: a carried PR branch was rewritten (force-pushed, re-published, or
 line on origin holds a commit the run cannot account for. The message says which
 and what to do; the common fix is to restore the branch or delete the stale
 <code>pdca-integration/&lt;base&gt;-r&lt;key&gt;</code> on origin, then re-issue the same command.</p>
+<p><strong><code>flow: wave k integration re-gate FAILED — …; STOPPING</code></strong>, or
+<strong><code>… UNVERIFIABLE — …; STOPPING</code></strong>, and <strong><code>flow: &lt;bundle&gt; … is not carried onto &lt;line&gt;: the re-gate of &lt;line&gt; carrying it is red</code></strong> (or <code>reached no verdict</code>).
+With <code>[driver].regate_between_waves</code>, a repo-scoped gate did not pass on the
+integration line, so nothing more is built on it. The line names each gate with
+its evidence line, the commit tested, and <code>output kept in &lt;directory&gt;</code>: open
+<code>&lt;id&gt;.log</code> there (under <code>process/regate-logs/</code>). The run removes the worktree,
+but the commit is on the named line on origin, so you can check it out and run
+the gate again. An earlier directory for the same commit holds an earlier
+re-gate of it. If the line says <code>no output kept</code>, there is no log to open, and
+the line is the only evidence: copy it. It gives the reason, usually an unwritable
+<code>process/</code>, or that no gate ran a command. <code>no log of gate &lt;id&gt;</code> and <code>gate &lt;id&gt; failed without running a command</code> mean that this gate alone has no file; the
+second is a <code>subcmd</code> with no usable <code>[gates].runner</code>. <code>a combination is red</code> means that two or more fixes are on the line; otherwise look at the one fix
+and at the base first (<a href="/guide/07-crosscutting.html#waves-in-execution">07</a>).</p>
 <p><strong><code>merge: &lt;bundle&gt; … was NOT merged — … STOP</code></strong> (merge mode). The driver read a
 red, pending or empty check rollup, the branch update failed, or the PR's base
 was not the bundle's target base. The PR is returned to draft; fix CI or the

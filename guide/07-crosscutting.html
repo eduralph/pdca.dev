@@ -1524,7 +1524,27 @@ repo-scoped gates over each folded integration tip before the next wave builds
 on it — catching a combination that's red even though every fix in it was green
 alone. A re-gate that reaches no verdict (no gating row failed, but one was
 <code>unverifiable</code>) stops the run too, under its own <code>UNVERIFIABLE</code> line: a tip
-nothing could check is not one to build on. Wyrd runs <code>wave_mode = &quot;stack&quot;</code>
+nothing could check is not one to build on. The line that stops the run names
+each gating row that failed or reached no verdict with its evidence line, the
+target, the integration line and the commit tested, and the directory that
+holds the full output of the rows that ran. That directory is
+<code>process/regate-logs/&lt;line&gt;-&lt;commit&gt;-&lt;start time&gt;/</code>, one <code>&lt;id&gt;.log</code> per row in
+the format of Check's <code>gate-logs/</code>. Each re-gate that is not green and has
+output to keep gets a new one, the re-gate of a carried line included, and no
+later run changes or removes it: the same commit red twice leaves both samples,
+which is how you tell a flaky gate from a real failure. Delete old ones by hand;
+the driver never reads them. A green re-gate keeps nothing. The logs end in
+<code>.log</code>, which the instance's <code>.gitignore</code> ignores.</p>
+<p>Sometimes the printed line is the only evidence, and then it says so. It reads
+<code>no output kept</code>, with the reason, when no log is on disk: no row ran a
+command (each has a <code>subcmd</code> that cannot be delegated), or no log could be
+written. With a directory, a row can still lack its file: the line then gives
+the write error, or the evidence line of a row that never ran a command, an
+advisory one included. The driver does not store that line, so copy it before
+you close the terminal. No failure to keep the logs changes the verdict or the
+stop. A log that was cut off part-way is removed; if it cannot be, the line
+names the directory it is in.</p>
+<p>Wyrd runs <code>wave_mode = &quot;stack&quot;</code>
 with <code>merge_method = &quot;merge&quot;</code> for when a
 human merges the stack — again since 2026-10-01, after two months in <code>&quot;merge&quot;</code>
 mode in which one red check on a non-final wave's PR stopped the whole run at

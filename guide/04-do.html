@@ -1386,7 +1386,7 @@ instance that relies on a mode other than <code>acceptEdits</code> moves to anot
 version. <code>auto</code> is the worked example: put the mode you check in its place.</p>
 <p>The cell goes through the same argv screen as a real Do, so a mode not yet on the list is
 refused before Claude starts and nothing is probed. To check a new mode, add it to
-<code>_BUILDER_PERMISSION_MODES</code> in <code>template/src/pdca_harness/leaves.py</code> in a local candidate
+<code>_BUILDER_PERMISSION_MODES</code> in <code>template/src/pdca_harness/leaf_confine.py</code> in a local candidate
 checkout, run the cell there, and keep that change only if every step holds. To re-check
 a mode already on the list, run the cell on an unchanged checkout.</p>
 <p>Run it from <code>template/</code> in a pdca-harness checkout (from the root in an instance), on a

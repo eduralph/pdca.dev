@@ -418,8 +418,16 @@ reach in any state, so 0.60 narrowed what each leaf can reach and what the drive
 <td>None from the harness, so it is not run until <code>[leaves.sandbox].posture_reason</code> records why that is accepted (#982); <code>pdca doctor</code> fails its &quot;reviewer sandbox posture&quot; row until then (#917). An accepted one is recorded in the bundle before it is spawned, and §6 says from that record that it ran unconfined.</td>
 </tr>
 <tr>
-<td>publisher</td>
-<td>The forge and git variables the driver knows of are removed and their config lookups redirected; a copy of the target with no remote (#931, #932). Not sandboxed: it keeps its model login, other credentials under other names, and the home directory, and it can reach the real checkout by its path. Publish therefore refuses a checkout whose git configuration or hooks changed while a publisher session was open (#933). The driver's other git in that checkout does not check this.</td>
+<td>any publisher</td>
+<td>The forge and git variables the driver knows of are removed and their config lookups redirected; a copy of the target with no remote (#931, #932).</td>
+</tr>
+<tr>
+<td>publisher (claude)</td>
+<td>Also under a policy the driver writes and reads back for each session, or it is not started (#929): sandbox on and fail-closed, no exemption; every variable off a keep-list withheld from its commands, while the CLI's process keeps them to log in; the named credential locations denied; everything the instance root and the bundle root hold at launch, and the git directory they belong to, denied for writing, but not its two texts and the hand-off state; the operator's own read denies carried over. The instance's tracked settings are loaded beside it, read by an allow-list. <code>[leaves.publisher].sandbox = false</code> turns it off, and each publish then says so. <strong>[OPEN]</strong> a file off the named locations can be read; a new name in either root or in the bundle can be made, and a directory above the two texts moved, which can change what publish pushes (#1335) or run later with the operator's environment; unproven on macOS.</td>
+</tr>
+<tr>
+<td>publisher (codex, gemini, or another family)</td>
+<td>Not confined by the harness, and each publish says so: it keeps its model login, other credentials under other names, and the home directory, and it can reach the real checkout by its path. Whatever the family, publish refuses a checkout whose git configuration or hooks changed while a publisher session was open (#933). The driver's other git in that checkout does not check this.</td>
 </tr>
 </tbody>
 </table>
@@ -432,10 +440,10 @@ repository holds, and nothing scans a brief, a review or a PR description for it
 (ADR-0025, #710).</p>
 <p>A driver killed outright during the session cannot put §9 back. The record it wrote before the
 session then holds the bundle for every later command, if §9 changed (ADR-0026, #1296).</p>
-<p><strong>[OPEN]</strong> known gaps: the interactive leaves have no OS sandbox (#551); a gemini, antigravity
-or custom-family Check leaf an operator accepts runs without harness confinement, and §6 says so
-from a bundle file such a leaf could write to as well (#982); bundle files carry no provenance,
-with what that leaves open in <a href="#81-the-bundle">§8.1</a> (#1289).
+<p><strong>[OPEN]</strong> known gaps: no interactive leaf but a claude publisher has an OS sandbox (#551);
+a gemini, antigravity or custom-family Check leaf an operator accepts runs without harness
+confinement, and §6 says so from a bundle file such a leaf could write to as well (#982);
+bundle files carry no provenance, with what that leaves open in <a href="#81-the-bundle">§8.1</a> (#1289).
 Proposal 0006 (draft) gives each agent its own least-privilege
 identity. A codex Check leaf is not given the read denies the operator wrote into their own
 codex or Claude Code configuration (docs 05).</p>

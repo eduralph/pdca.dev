@@ -345,6 +345,8 @@ a Codex one, like Wyrd's, in Codex's own sandbox under
 before each run. The harness cannot check that a Gemini reviewer switched its
 sandbox on, so it runs one only once you
 <a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">record why you accept that</a>.
+A Claude publisher runs in <a href="/guide/03-plan.html#stop-discipline">a sandbox of its own</a>; a
+publisher of another family is not confined, and each publish says so.
 <code>pdca doctor</code> tells you before a run when a host cannot start a sandbox, and
 reports a reviewer whose posture is weaker than the harness's own.</p>
 <p>Two details of Wyrd's shape are worth copying. <code>model</code> and <code>effort</code> are harness
@@ -648,7 +650,8 @@ runs before a brief exists, gets the instance's known targets
 (<code>[publisher.checkouts]</code> ∪ what the existing briefs resolve to). Never a lane
 worktree, never a directory neither the config nor a brief names (issue #494). So
 <code>make setup</code> is for what remains outside: a build output dir, a docs toolchain,
-a second checkout no brief mentions.</p>
+a second checkout no brief mentions. A claude publisher does not load the file it
+writes, and may still ask (<a href="/guide/03-plan.html#stop-discipline">03</a>).</p>
 <pre><code class="language-bash">make setup
 </code></pre>
 <p>It computes <code>ws</code> — the parent directory of your project (the sibling-checkouts

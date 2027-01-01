@@ -115,7 +115,7 @@ instance root, and the driver copies Do's files in from there
 <tr>
 <td>Host credentials</td>
 <td>—</td>
-<td>Not an interface: the driver removes the forge and git logins it knows of from the publisher leaf's environment, and a seeded leaf policy denies sandboxed commands the credential locations it names (#931, #935). Neither is complete: the publisher is not sandboxed, and a command exempted from the sandbox is outside the policy.</td>
+<td>Not an interface: the driver removes the forge and git logins it knows of from the publisher leaf's environment, and a seeded leaf policy denies sandboxed commands the credential locations it names (#931, #935). A claude publisher runs under such a policy too, which also withholds every variable of the operator's that is not on a keep-list from its commands (#929). Neither is complete: a publisher of another family is not confined by the harness, and a command exempted from a Check leaf's sandbox is outside the policy.</td>
 </tr>
 <tr>
 <td>Instance git</td>

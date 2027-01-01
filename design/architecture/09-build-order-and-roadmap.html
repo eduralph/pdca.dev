@@ -121,7 +121,7 @@ flowchart LR
 <tr>
 <td>0.61</td>
 <td>Security and evidence provenance</td>
-<td>Evidence that a run was killed over, or could not put right, holds its bundle for every command (#1287, ADR-0026; #854 before it is closed); the publisher loses its remaining credentials (#929); a codex Check leaf is confined (#981), and one the harness cannot confine is refused, or §6 says it ran unconfined (#982); the prior-art check moves from Check to Plan (#575); the sign-off model cannot write §9 (#710); <code>leaves.py</code> is split (#1059); migration steps 1 and 2 (#712, #711)</td>
+<td>Evidence that a run was killed over, or could not put right, holds its bundle for every command (#1287, ADR-0026; #854 before it is closed); what a claude publisher runs and reads gets no variable of the operator's but a few, and none of the named credential files (#929); a codex Check leaf is confined (#981), and one the harness cannot confine is refused, or §6 says it ran unconfined (#982); the prior-art check moves from Check to Plan (#575); the sign-off model cannot write §9 (#710); <code>leaves.py</code> is split (#1059); migration steps 1 and 2 (#712, #711)</td>
 <td>Quality goal 1; risks R1, R10, R11; the migration starts here</td>
 </tr>
 <tr>
@@ -280,10 +280,11 @@ it lands before them.</li>
 </ul>
 <h2 id="95-where-to-start-contributing">9.5 Where to start contributing</h2>
 <ul>
-<li>The open 0.61 issues, starting with #929 (the publisher's remaining secrets). #710 (sign-off
-can write §9), the hold for an unfinished beat (#1287) and the refusal of an unconfined Check
-leaf (#982) are built. A write after the driver's last comparison is still open (#1289, on no
-milestone yet).</li>
+<li>The open 0.61 issues. The claude publisher's sandbox (#929), #710 (sign-off can write §9), the
+hold for an unfinished beat (#1287) and the refusal of an unconfined Check leaf (#982) are
+built; a publisher of another family is still unconfined, and what a claude one leaves in its
+bundle is not compared yet (#1335). A write after the driver's last comparison is still open
+(#1289, on no milestone yet).</li>
 <li>The follow-ups in 0.61.2 – 0.61.6: each names the 0.60 fix it follows.</li>
 <li>#717 (compute or drop <code>Confidence</code>) is self-contained.</li>
 <li>Read ADR-0003 to ADR-0006 before touching the accept path, and

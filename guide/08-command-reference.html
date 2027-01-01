@@ -123,7 +123,7 @@ real answers.</p>
 </tr>
 <tr>
 <td><code>make setup</code></td>
-<td>One-time, Claude leaves only: writes the gitignored <code>.claude/settings.local.json</code> granting the interactive leaves read of the sibling workspace and <code>/tmp</code>, so they don't prompt per file. Permissions, not trust — the first interactive <code>pdca flow</code> still asks once to trust the project.</td>
+<td>One-time, Claude leaves only: writes the gitignored <code>.claude/settings.local.json</code> granting the interactive leaves read of the sibling workspace and <code>/tmp</code>, so they don't prompt per file (a claude publisher in its sandbox does not load that file). Permissions, not trust — the first interactive <code>pdca flow</code> still asks once to trust the project.</td>
 <td><a href="/guide/01-render-and-integrate.html#make-setup--grant-the-interactive-claude-leaves-workspace-read">01</a></td>
 </tr>
 <tr>
@@ -581,10 +581,16 @@ leaves: <code>OK</code> for different families, REQUIRED <code>MISSING</code> fo
 <code>WARN</code> once <code>[leaves.reviewer] same_family_reason</code> records why; <code>WARN</code> when
 they, or the reviewer and a builder rung, cannot be told to be different
 vendors (<a href="/guide/05-check.html#the-reviewers-vendor">05</a>);</li>
+<li>a <code>publisher sandbox</code> row for a command-mode publisher: <code>OK</code> when it runs under the
+claude publisher's policy; REQUIRED <code>MISSING</code>, with publish's own reason, when its <code>argv</code>,
+the environment or the tracked <code>.claude/settings.json</code> would stop it; <code>WARN</code> when it
+runs without one, by <code>[leaves.publisher] sandbox = false</code> or its family. On macOS the
+<code>OK</code> row says that the sandbox is unproven there
+(<a href="/guide/03-plan.html#stop-discipline">03</a>);</li>
 <li>the leaf sandbox's dependencies (<code>bubblewrap</code>, <code>socat</code>) when a run will seed
 a sandbox that must start (not on macOS, whose sandbox needs neither) —
-every claude Check leaf the harness confines, a claude plan reviewer, a
-bounded <code>[leaves.sandbox]</code> exemption — REQUIRED, because without them that
+every claude Check leaf the harness confines, a claude plan reviewer, a claude
+publisher, a bounded <code>[leaves.sandbox]</code> exemption — REQUIRED, because without them that
 sandbox cannot start and the leaf refuses to run. A codex leaf does not count:
 its posture row covers its own sandbox.
 Both are looked up on the <code>PATH</code> a claude leaf gets, which puts the

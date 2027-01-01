@@ -463,6 +463,23 @@ harness-repo maintenance in a separate worktree
 <p><strong><code>publish: checkout not found: &lt;repo&gt; — …</code>.</strong> The target repo's checkout is not
 at the sibling default <code>../&lt;repo-last-segment&gt;</code>. Map it in
 <code>[publisher.checkouts]</code> (<a href="/guide/09-configuration-reference.html#publisher-and-the-contribution-model">09</a>).</p>
+<p><strong><code>leaves: the publisher leaf is not started: the harness cannot confine it: …</code></strong> A
+claude publisher runs only under its sandbox policy, and something would keep the policy
+from holding. The line says what: a word of its <code>argv</code>, a variable in the flow's
+environment, a key, an <code>Edit(&lt;path&gt;)</code> rule or a <code>Read(!&lt;path&gt;)</code> exception in the tracked
+<code>.claude/settings.json</code> (move it to <code>.claude/settings.local.json</code>), a deny in your own
+settings that covers the instance, takes the whole Read tool or names a variable the leaf
+needs, a settings file of your own that your denies can't be read from, one in it that can't
+be carried over, a key in it the driver does not know or an <code>allowRead</code> that overlaps a deny
+(repair it), a name with a <code>[</code> or <code>*</code> in it or one that is not valid UTF-8 (rename it), one of
+the two texts being a link (remove it), a git directory the driver can't find or deny, or a
+sandbox that can't start on this host. Fix that and publish again, or write the two texts it
+names yourself, or set
+<code>[leaves.publisher] sandbox = false</code> (<a href="/guide/03-plan.html#stop-discipline">03</a>). <code>pdca doctor</code> shows
+most of these before a run.</p>
+<p><strong>A claude publisher says it is not logged in.</strong> It doesn't load your
+<code>~/.claude/settings.json</code>, so an <code>apiKeyHelper</code>, a key or a cloud route set there is not
+seen. Put it in the environment.</p>
 <p><strong><code>publish: refusing to publish into &lt;checkout&gt;: the driver cannot tell that its git configuration and hooks are as they were before the publisher session.</code></strong>
 Something changed them while a publisher session was open: the leaf, or you in
 another terminal. The lines below name each file and, for configuration, the

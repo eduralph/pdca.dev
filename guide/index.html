@@ -237,10 +237,10 @@ them as optional (<code>WARN</code>) <code>pdca doctor</code> rows rather than h
 project's gates will differ — you define them in
 <a href="/guide/01-render-and-integrate.html">step 01</a>.</li>
 <li><code>git</code> and (for publishing) the <code>gh</code> CLI.</li>
-<li>On Linux, <strong>bubblewrap</strong> and <strong>socat</strong>: a Claude builder and a Claude Check
-leaf run in a sandbox the driver sets up. <code>pdca doctor</code> reports both, and
-<code>sudo make sandbox-install</code> lets the sandbox start on a host whose AppArmor
-blocks it (<a href="/guide/05-check.html#the-leaf-sandbox">step 05</a>).</li>
+<li>On Linux, <strong>bubblewrap</strong> and <strong>socat</strong>: a Claude builder, a Claude Check leaf
+and a Claude publisher run in a sandbox the driver sets up. <code>pdca doctor</code>
+reports both, and <code>sudo make sandbox-install</code> lets the sandbox start on a host
+whose AppArmor blocks it (<a href="/guide/05-check.html#the-leaf-sandbox">step 05</a>).</li>
 </ul>
 <p>New to the harness? Start with <a href="/guide/00-introduction.html">step 00</a> for the <em>why</em>. Ready
 to set it up? Go to <a href="/guide/01-render-and-integrate.html">step 01</a>. Just want to see the

@@ -510,6 +510,23 @@ sign-off and the publisher in Check; <code>act</code> in Act. Keys every leaf ta
 </tr>
 </tbody>
 </table>
+<p><code>[leaves.publisher]</code> alone also takes:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sandbox</code></td>
+<td><code>true</code></td>
+<td>A claude publisher (family <code>claude</code>, or none and an <code>argv</code> that names Claude Code) runs under a sandbox policy the driver writes: what it runs and reads gets neither the keys in your environment nor the credential files the policy names, and it can't write what is there now and later runs with them. It can still make a new file. It is not started when the policy can't hold (<a href="/guide/03-plan.html#stop-discipline">03</a>). <code>false</code> runs it without one, and every publish says so. Only the boolean <code>false</code> turns it off; any other value keeps it on, with a note. No effect on another family, which the harness does not confine.</td>
+</tr>
+</tbody>
+</table>
 <p><code>[leaves.reviewer]</code> alone also takes:</p>
 <table>
 <thead>

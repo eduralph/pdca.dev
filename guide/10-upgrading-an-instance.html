@@ -268,6 +268,41 @@ codex, or reword the reason so that it covers both.</li>
 </ul>
 <p>A review filed before the upgrade gets no such row, whichever leaf wrote it: nothing recorded
 then how it ran (<a href="/guide/05-check.html#a-leaf-the-harness-does-not-confine">05</a>).</p>
+<p><strong>A claude publisher runs in a sandbox (issue #929).</strong> What it runs and reads no longer
+gets the keys in your environment or the credential files the policy names; the CLI itself
+still logs in (<a href="/guide/03-plan.html#stop-discipline">03</a>). The template's <code>argv</code> and
+<code>.claude/settings.json</code> need no edit. Publish stops with the two texts missing, and one line
+says why, if:</p>
+<ul>
+<li>the host can't start Claude Code's sandbox: install <code>bubblewrap</code> and <code>socat</code>, as a claude
+builder already needs, and on native Windows run the flow under WSL2;</li>
+<li>your tracked <code>.claude/settings.json</code> holds a key that would merge into the policy:
+<code>sandbox.excludedCommands</code>, <code>permissions.defaultMode</code> or <code>hooks</code>, for example, or an <code>env</code>
+that sets a variable the leaf keeps, such as <code>PATH</code>. Move it to
+<code>.claude/settings.local.json</code>. This leaf does not load that file; your own sessions in the
+instance load both, so they keep the setting;</li>
+<li>an <code>Edit(…)</code> or <code>Write(…)</code> rule in that file's <code>permissions.allow</code>, or in the leaf's
+<code>--allowedTools</code>, has a path outside the instance, such as <code>Edit(~/bin/**)</code>: move the one, take
+out the other. <code>Edit</code> and <code>Write</code> with no path can stay;</li>
+<li>a rule in that file's <code>permissions.deny</code>, or in the leaf's <code>--disallowedTools</code>, is an exception
+to other denies, such as <code>Read(!sample.env)</code>: move the one, take out the other;</li>
+<li>its <code>argv</code> starts a wrapper script, or holds an option that could widen the sandbox.</li>
+</ul>
+<p>Step 4's <code>pdca doctor</code> exits 1 on each of these. Five more reasons show at publish only. A
+name in the instance root, in <code>results/</code> or in the bundle that is not valid UTF-8 or, on
+Linux, has <code>*</code>, <code>?</code>, <code>[</code>, <code>]</code>, <code>{</code>, <code>}</code> or <code>\</code> in it: rename it. A deny in your own Claude
+settings that covers the instance, takes the whole Read tool or names a variable the leaf
+keeps: narrow it, or take it out. Your <code>~/.claude/settings.json</code> or
+<code>.claude/settings.local.json</code> being there but not valid settings, or with a read deny in it that
+can't be carried over, a <code>sandbox.filesystem</code> or <code>sandbox.credentials</code> key the driver does not
+know, or an <code>allowRead</code> that overlaps one of its denies: repair it. One of the two texts already
+there as a link to a file the leaf must not write: remove the link. And a <code>.git</code> file that
+doesn't say where the git directory is, or a git directory that holds the instance. Two more
+changes: a Claude login kept only in <code>~/.claude/settings.json</code> has to move to the environment,
+and what <code>make setup</code> wrote to <code>.claude/settings.local.json</code> no longer applies to this leaf, so
+it may ask before it reads a sibling directory.
+<code>[leaves.publisher] sandbox = false</code> keeps the old behaviour. A publisher of another family
+runs as before, and every publish now says that it is not confined.</p>
 <p><strong>A relative <code>[gates] runner</code> is always the instance's file (issue #1293).</strong> It is now looked
 up from the instance root in every gate path, and the first word of any runner has to name an
 executable. Three kinds of runner that worked are a configuration error now, and their rows fail
